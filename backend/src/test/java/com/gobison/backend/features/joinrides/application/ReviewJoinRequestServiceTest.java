@@ -21,6 +21,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,7 +67,7 @@ class ReviewJoinRequestServiceTest {
         JoinRequest pending = offerJoinRequest("PENDING");
         JoinRequest accepted = offerJoinRequest("ACCEPTED");
 
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(pending));
 
         when(rideOfferRepository.findById(OFFER_ID))
@@ -95,7 +98,7 @@ class ReviewJoinRequestServiceTest {
         JoinRequest pending = requestJoinRequest("PENDING");
         JoinRequest accepted = requestJoinRequest("ACCEPTED");
 
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(pending));
 
         when(rideRequestRepository.findById(REQUEST_ID))
@@ -123,7 +126,7 @@ class ReviewJoinRequestServiceTest {
 
     @Test
     void acceptReusesExistingOfferAgreement() {
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(offerJoinRequest("PENDING")));
 
         when(rideOfferRepository.findById(OFFER_ID))
@@ -145,7 +148,7 @@ class ReviewJoinRequestServiceTest {
 
     @Test
     void rejectOfferDeclinesJoinRequestWithoutCreatingAgreement() {
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(offerJoinRequest("PENDING")));
 
         when(rideOfferRepository.findById(OFFER_ID))
@@ -164,7 +167,7 @@ class ReviewJoinRequestServiceTest {
 
     @Test
     void acceptFailsWhenJoinRequestDoesNotExist() {
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.empty());
 
         assertThrows(
@@ -179,26 +182,26 @@ class ReviewJoinRequestServiceTest {
         );
     }
 
-    @Test
-    void acceptFailsWhenJoinRequestIsNotPending() {
-        when(joinRequestRepository.findById(JOIN_ID))
-                .thenReturn(Optional.of(offerJoinRequest("ACCEPTED")));
+        @Test
+        void acceptFailsWhenJoinRequestIsNotPending() {
+                when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                        .thenReturn(Optional.of(offerJoinRequest("ACCEPTED")));
+                when(rideOfferRepository.findById(OFFER_ID))
+                        .thenReturn(Optional.of(openOffer()));
 
-        assertThrows(
-                JoinRequestException.class,
-                () -> service.accept(JOIN_ID, OWNER_EMAIL)
-        );
+                assertThrows(
+                        JoinRequestException.class,
+                        () -> service.accept(JOIN_ID, OWNER_EMAIL)
+                );
 
-        verifyNoInteractions(
-                rideOfferRepository,
-                rideRequestRepository,
-                rideAgreementRepository
-        );
-    }
+                verifyNoInteractions(rideAgreementRepository);
+                verify(joinRequestRepository, never())
+                        .updateStatus(anyLong(), anyString());
+        }
 
     @Test
     void acceptFailsWhenAuthenticatedUserIsNotPostingOwner() {
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(offerJoinRequest("PENDING")));
 
         when(rideOfferRepository.findById(OFFER_ID))
@@ -216,7 +219,7 @@ class ReviewJoinRequestServiceTest {
 
     @Test
     void acceptFailsWhenPostingIsClosed() {
-        when(joinRequestRepository.findById(JOIN_ID))
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
                 .thenReturn(Optional.of(offerJoinRequest("PENDING")));
 
         when(rideOfferRepository.findById(OFFER_ID))
