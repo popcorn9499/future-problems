@@ -116,6 +116,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/rides/requests",
                                                                 "/api/v1/rides/offers")
                                                 .authenticated()
+                                                .requestMatchers(HttpMethod.POST,"/api/v1/rides/offers/*/join-offers",
+                                                                "/api/v1/rides/requests/*/join-requests")
+                                                .authenticated()
                                                 .anyRequest().denyAll())
 
                                 .exceptionHandling(exceptions -> exceptions

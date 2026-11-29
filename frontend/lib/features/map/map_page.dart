@@ -22,6 +22,8 @@ import '../messages/presentation/chat_page.dart';
 import '../ride_offer/ride_offer_service.dart';
 import '../ride_request/ride_request_service.dart';
 import '../profile/profile_service.dart';
+import '../join_rides/join_request_controller.dart';
+import '../join_rides/join_request_service.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -61,6 +63,7 @@ class MapRideItem {
 class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
   late final RideOfferService _rideOfferService;
   late final RideRequestService _rideRequestService;
+  late final JoinRequestController _joinRequestController;
   final _messagingService = MessagingService();
 
   // Loaded rides; markers (single + grouped) are built from these on every
@@ -130,6 +133,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     super.initState();
     _rideOfferService = RideOfferService();
     _rideRequestService = RideRequestService();
+    _joinRequestController = JoinRequestController(JoinRequestService());
     _loadMapMarkers();
   }
 
@@ -138,6 +142,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     _cityFilterTimer?.cancel();
     _cityController.dispose();
     _messagingService.close();
+    _joinRequestController.dispose();
     super.dispose();
   }
 
@@ -919,6 +924,9 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
         recipientId.isNotEmpty &&
         recipientId.toLowerCase() != widget.user.id.toLowerCase();
     var isOpeningChat = false;
+    var isSubmittingJoinRequest = false;
+    var joinRequestSubmitted = false;
+    String? joinRequestError;
     String? chatError;
 
     final conversation = await showModalBottomSheet<Conversation>(
@@ -953,6 +961,46 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                 chatError = 'Could not open the chat. Try again.';
               });
             }
+          }
+          Future<void> submitJoinRequest() async {
+            if (isSubmittingJoinRequest || joinRequestSubmitted) return;
+
+            setSheetState(() {
+              isSubmittingJoinRequest = true;
+              joinRequestError = null;
+            });
+
+            bool success = false;
+
+            if (isOffer) {
+              final offerId = details['offerId'];
+              if (offerId is String) {
+                success = await _joinRequestController.submitForOffer(offerId);
+              }
+            } else {
+              final requestId =
+                  details['requestId'] ??
+                  details['arrivalId'] ??
+                  details['departureId'];
+
+              if (requestId is String && requestId.isNotEmpty) {
+                success = await _joinRequestController.submitForRequest(requestId);
+              }
+            }
+
+            if (!sheetContext.mounted) return;
+
+            setSheetState(() {
+              isSubmittingJoinRequest = false;
+
+              if (success) {
+                joinRequestSubmitted = true;
+              } else {
+                joinRequestError =
+                    _joinRequestController.errorMessage ??
+                    'Unable to submit your join request. Please try again.';
+              }
+            });
           }
 
           return SafeArea(
@@ -1071,6 +1119,26 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                       ),
                     ),
                     if (chatError != null) Text(chatError!),
+                    if (joinRequestError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          joinRequestError!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+
+                    if (joinRequestSubmitted)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Your join request has been submitted!',
+                          style: TextStyle(
+                            color: Colors.green,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
                     if (canMessage) ...[
                       const Divider(height: 24),
                       OverflowBar(
@@ -1086,8 +1154,16 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                             ),
                           ),
                           FilledButton(
-                            onPressed: () {},
-                            child: const Text('Ask to Join Ride'),
+                            onPressed: isSubmittingJoinRequest || joinRequestSubmitted
+                                ? null
+                                : submitJoinRequest,
+                            child: Text(
+                              joinRequestSubmitted
+                                  ? 'Request Submitted'
+                                  : isSubmittingJoinRequest
+                                      ? 'Submitting...'
+                                      : 'Ask to Join Ride',
+                            ),
                           ),
                         ],
                       ),
