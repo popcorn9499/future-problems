@@ -100,5 +100,5 @@ jobs:
 
           ssh -p2525 -i private_key -o StrictHostKeyChecking=no deploybot@popicraft.net "mkdir -p '$DEPLOY_DIR'"
           rsync -avz -e "ssh -p2525 -i private_key -o StrictHostKeyChecking=no" backend/target/backend-0.0.1-SNAPSHOT.jar "deploybot@popicraft.net:$DEPLOY_DIR/backend.jar"
-          echo "Running remotely: sudo -n systemctl restart '$SERVICE'"
+          echo "Running remote: sudo -n systemctl restart '$SERVICE'"
           ssh -p2525 -i private_key -o StrictHostKeyChecking=no deploybot@popicraft.net "sudo -n systemctl restart '$SERVICE'"
