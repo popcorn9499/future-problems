@@ -4,6 +4,7 @@ package com.gobison.backend.features.joinrides.domain.repository;
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,4 +29,12 @@ public interface JoinRequestRepository {
     );
 
     Optional<JoinRequest> updateStatus(Long joinId, String status);
+
+        boolean isMemberOfOffer(UUID offerId, String userEmail);
+
+    boolean isMemberOfRequest(UUID requestId, String userEmail);
+
+    List<JoinRequest> findByUserEmailAndOfferId(String userEmail, Collection<UUID> offerIds);
+
+    List<JoinRequest> findByUserEmailAndRequestId(String userEmail, Collection<UUID> requestIds);
 }

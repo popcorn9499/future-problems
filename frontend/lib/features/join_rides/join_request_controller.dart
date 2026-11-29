@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import 'join_request_service.dart';
@@ -10,27 +9,25 @@ class JoinRequestController extends ChangeNotifier {
 
   bool isLoading = false;
   String? errorMessage;
+
+  /// Reason code of the last failure, e.g. ALREADY_REQUESTED.
+  String? errorCode;
   Map<String, dynamic>? submittedJoinRequest;
 
-  Future<bool> submitForOffer(String offerId) async {
-    return _submit(
-      () => _joinRequestService.submitForOffer(offerId),
-    );
+  Future<bool> submitForOffer(String offerId) {
+    return _submit(() => _joinRequestService.submitForOffer(offerId));
   }
 
-  Future<bool> submitForRequest(String requestId) async {
-    return _submit(
-      () => _joinRequestService.submitForRequest(requestId),
-    );
+  Future<bool> submitForRequest(String requestId) {
+    return _submit(() => _joinRequestService.submitForRequest(requestId));
   }
 
-  Future<bool> _submit(
-    Future<Map<String, dynamic>> Function() submit,
-  ) async {
+  Future<bool> _submit(Future<Map<String, dynamic>> Function() submit) async {
     if (isLoading) return false;
 
     isLoading = true;
     errorMessage = null;
+    errorCode = null;
     submittedJoinRequest = null;
     notifyListeners();
 
@@ -38,8 +35,8 @@ class JoinRequestController extends ChangeNotifier {
       submittedJoinRequest = await submit();
       return true;
     } catch (e) {
-      final code = extractErrorCode(e);
-      errorMessage = _handleError(code);
+      errorCode = e is JoinRequestException ? e.code : null;
+      errorMessage = _handleError(extractErrorCode(e), errorCode);
       return false;
     } finally {
       isLoading = false;
@@ -47,16 +44,25 @@ class JoinRequestController extends ChangeNotifier {
     }
   }
 
-  String _handleError(int code) {
-    switch (code) {
+  String _handleError(int status, String? reason) {
+    switch (reason) {
+      case 'ALREADY_REQUESTED':
+        return 'You have already asked to join this posting.';
+      case 'ALREADY_JOINED':
+        return 'You are already part of this ride.';
+      case 'POSTING_CLOSED':
+        return 'This posting is no longer accepting requests.';
+      case 'OWN_POSTING':
+        return "You can't join your own posting.";
+      case 'POSTING_NOT_FOUND':
+        return 'This ride posting could not be found.';
+    }
+
+    switch (status) {
       case 401:
         return 'Your session has expired. Please sign in again.';
       case 403:
-        return 'You cannot submit a request for this posting. Make sure your email is verified and that you are not the poster.';
-      case 404:
-        return 'This ride posting could not be found.';
-      case 409:
-        return 'You have already requested to join this posting, or it is no longer accepting requests.';
+        return 'Make sure your email is verified before asking to join.';
       case 500:
         return 'Something went wrong. Please try again later.';
       default:

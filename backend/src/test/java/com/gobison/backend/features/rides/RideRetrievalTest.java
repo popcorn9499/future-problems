@@ -1,5 +1,6 @@
 package com.gobison.backend.features.rides;
 
+import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
 import com.gobison.backend.features.rides.application.CreateRideOfferService;
 import com.gobison.backend.features.rides.application.CreateRideRequestService;
 import com.gobison.backend.features.rides.application.GetRideRequestsService;
@@ -32,7 +33,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.Mockito.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -67,6 +68,9 @@ class RideRetrievalTest {
 
     @MockitoBean
     CreateRideRequestService createRideRequestService;
+
+    @MockitoBean
+    JoinRequestRepository joinRequestRepository;
 
     private final String email = "ada@myumanitoba.ca";
     private final GeoLocation location = new GeoLocation(-97.138, 49.895);

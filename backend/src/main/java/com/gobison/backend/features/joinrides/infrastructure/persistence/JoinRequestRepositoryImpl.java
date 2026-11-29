@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -112,5 +113,87 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
         entityManager.flush();
 
         return Optional.of(entity.toDomain());
+    }
+
+        @Override
+    @Transactional(readOnly = true)
+    public boolean isMemberOfOffer(UUID offerId, String userEmail) {
+        Object result = entityManager.createNativeQuery("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM ride_agreement_members m
+                    JOIN ride_agreements a ON a.agreement_id = m.agreement_id
+                    JOIN ride_offers anchor ON anchor.offer_id = a.offer_id
+                    JOIN ride_offers target ON target.offer_id = :offerId
+                    WHERE m.user_email = :userEmail
+                      AND (anchor.offer_id = target.offer_id
+                           OR (target.round_trip_id IS NOT NULL
+                               AND anchor.round_trip_id = target.round_trip_id))
+                )
+                """)
+                .setParameter("offerId", offerId)
+                .setParameter("userEmail", userEmail)
+                .getSingleResult();
+        return Boolean.TRUE.equals(result);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isMemberOfRequest(UUID requestId, String userEmail) {
+        Object result = entityManager.createNativeQuery("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM ride_agreement_members m
+                    JOIN ride_agreements a ON a.agreement_id = m.agreement_id
+                    JOIN ride_requests anchor ON anchor.request_id = a.request_id
+                    JOIN ride_requests target ON target.request_id = :requestId
+                    WHERE m.user_email = :userEmail
+                      AND (anchor.request_id = target.request_id
+                           OR (target.round_trip_id IS NOT NULL
+                               AND anchor.round_trip_id = target.round_trip_id))
+                )
+                """)
+                .setParameter("requestId", requestId)
+                .setParameter("userEmail", userEmail)
+                .getSingleResult();
+        return Boolean.TRUE.equals(result);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<JoinRequest> findByUserEmailAndOfferId(String userEmail, Collection<UUID> offerIds) {
+        if (offerIds.isEmpty()) {
+            return List.of();
+        }
+        return entityManager.createQuery("""
+                SELECT request FROM JoinRequestEntity request
+                WHERE request.userEmail = :userEmail
+                  AND request.offerId IN :offerIds
+                """, JoinRequestEntity.class)
+                .setParameter("userEmail", userEmail)
+                .setParameter("offerIds", offerIds)
+                .getResultList()
+                .stream()
+                .map(JoinRequestEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<JoinRequest> findByUserEmailAndRequestId(String userEmail, Collection<UUID> requestIds) {
+        if (requestIds.isEmpty()) {
+            return List.of();
+        }
+        return entityManager.createQuery("""
+                SELECT request FROM JoinRequestEntity request
+                WHERE request.userEmail = :userEmail
+                  AND request.requestId IN :requestIds
+                """, JoinRequestEntity.class)
+                .setParameter("userEmail", userEmail)
+                .setParameter("requestIds", requestIds)
+                .getResultList()
+                .stream()
+                .map(JoinRequestEntity::toDomain)
+                .toList();
     }
 }

@@ -13,6 +13,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.ALREADY_JOINED;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.ALREADY_REQUESTED;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.OWN_POSTING;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.POSTING_CLOSED;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.POSTING_NOT_FOUND;
+
 @Service
 public class SubmitJoinRequestService {
 
@@ -37,33 +43,32 @@ public class SubmitJoinRequestService {
         var user = getVerifiedUser(email);
 
         var offer = rideOfferRepository.findById(offerId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Ride offer not found"));
+                .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
 
-        if (!"OPEN".equals(offer.getStatus())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "This ride offer is no longer accepting requests");
+        // Most specific problem first, so the user sees the real reason.
+        if (user.getEmail().equals(offer.getUserId())) {
+            throw new JoinRequestException(OWN_POSTING);
         }
 
-        if (user.getEmail().equals(offer.getUserId())) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You cannot join your own ride offer");
+        if (joinRequestRepository.isMemberOfOffer(offerId, user.getEmail())) {
+            throw new JoinRequestException(ALREADY_JOINED);
         }
 
         if (joinRequestRepository.findByOfferIdAndUserEmail(
                 offerId, user.getEmail()).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "You have already submitted a request for this ride offer");
+            throw new JoinRequestException(ALREADY_REQUESTED);
         }
 
-        String role = "PASSENGER";
+        if (!"OPEN".equals(offer.getStatus())) {
+            throw new JoinRequestException(POSTING_CLOSED);
+        }
 
         var joinRequest = new JoinRequest(
                 null,
                 offerId,
                 null,
                 user.getEmail(),
-                role,
+                "PASSENGER",
                 "PENDING",
                 Instant.now());
 
@@ -75,23 +80,23 @@ public class SubmitJoinRequestService {
         var user = getVerifiedUser(email);
 
         var request = rideRequestRepository.findById(requestId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Ride request not found"));
-
-        if (!"OPEN".equals(request.getStatus())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "This ride request is no longer accepting requests");
-        }
+                .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
 
         if (user.getEmail().equals(request.getUserId())) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You cannot join your own ride request");
+            throw new JoinRequestException(OWN_POSTING);
+        }
+
+        if (joinRequestRepository.isMemberOfRequest(requestId, user.getEmail())) {
+            throw new JoinRequestException(ALREADY_JOINED);
         }
 
         if (joinRequestRepository.findByRequestIdAndUserEmail(
                 requestId, user.getEmail()).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "You have already submitted a request for this ride request");
+            throw new JoinRequestException(ALREADY_REQUESTED);
+        }
+
+        if (!"OPEN".equals(request.getStatus())) {
+            throw new JoinRequestException(POSTING_CLOSED);
         }
 
         var joinRequest = new JoinRequest(

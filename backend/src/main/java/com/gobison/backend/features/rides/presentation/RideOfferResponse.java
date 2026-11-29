@@ -28,13 +28,17 @@ public record RideOfferResponse(
         int passengerNum,
         boolean askingForDrivers,
         GeoLocation location,
-        @JsonInclude(JsonInclude.Include.NON_NULL) RidePosterResponse poster) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) RidePosterResponse poster, String joinRequestStatus) {
 
     public static RideOfferResponse from(List<RideOffer> savedLegs) {
-        return from(savedLegs, null);
+        return from(savedLegs, null, null);
     }
 
     static RideOfferResponse from(List<RideOffer> savedLegs, RidePosterResponse poster) {
+        return from(savedLegs, poster, null);
+    }
+
+    static RideOfferResponse from(List<RideOffer> savedLegs, RidePosterResponse poster, String joinRequestStatus) {
         var arrival = savedLegs.stream()
                 .filter(leg -> leg.getRideType() == RideType.ARRIVAL)
                 .findFirst().orElse(null);
@@ -63,6 +67,7 @@ public record RideOfferResponse(
                 rideOffer.getPassengerNum(),
                 rideOffer.isAskingForDrivers(),
                 rideOffer.getLocation(),
-                poster);
+                poster,
+                joinRequestStatus);
     }
 }

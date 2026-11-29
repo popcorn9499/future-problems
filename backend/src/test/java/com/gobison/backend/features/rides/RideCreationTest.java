@@ -1,5 +1,6 @@
 package com.gobison.backend.features.rides;
 
+import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
 import com.gobison.backend.features.rides.application.CreateRideOfferService;
 import com.gobison.backend.features.rides.application.RideWriter;
 import com.gobison.backend.features.rides.application.geocoding.Geocoder;
@@ -29,7 +30,7 @@ import com.gobison.backend.features.rides.application.RetrieveRideOffersService;
 
 import java.util.Optional;
 
-import static org.mockito.Mockito.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -69,6 +70,9 @@ class RideCreationTest {
 
     @MockitoBean
     GetRideRequestsService getRideRequestsService;
+
+    @MockitoBean
+    JoinRequestRepository joinRequestRepository;
 
     private final String email = "ada@myumanitoba.ca";
 

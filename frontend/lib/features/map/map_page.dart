@@ -920,12 +920,15 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
 
     final ownerId = details['userId'];
     final recipientId = ownerId is String ? ownerId.trim() : '';
-    final canMessage =
+    final isOwnPosting =
         recipientId.isNotEmpty &&
-        recipientId.toLowerCase() != widget.user.id.toLowerCase();
+        recipientId.toLowerCase() == widget.user.id.toLowerCase();
+    final canMessage = recipientId.isNotEmpty && !isOwnPosting;
+    final canJoin = !isOwnPosting;
     var isOpeningChat = false;
     var isSubmittingJoinRequest = false;
-    var joinRequestSubmitted = false;
+    // null = no request yet, otherwise PENDING / ACCEPTED / REJECTED
+    var joinRequestStatus = details['joinRequestStatus'] as String?;
     String? joinRequestError;
     String? chatError;
 
@@ -962,8 +965,9 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
               });
             }
           }
+
           Future<void> submitJoinRequest() async {
-            if (isSubmittingJoinRequest || joinRequestSubmitted) return;
+            if (isSubmittingJoinRequest || joinRequestStatus != null) return;
 
             setSheetState(() {
               isSubmittingJoinRequest = true;
@@ -973,8 +977,12 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
             bool success = false;
 
             if (isOffer) {
-              final offerId = details['offerId'];
-              if (offerId is String) {
+              // A full round trip has no offerId, only arrivalId/departureId.
+              final offerId =
+                  details['offerId'] ??
+                  details['arrivalId'] ??
+                  details['departureId'];
+              if (offerId is String && offerId.isNotEmpty) {
                 success = await _joinRequestController.submitForOffer(offerId);
               }
             } else {
@@ -990,11 +998,15 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
 
             if (!sheetContext.mounted) return;
 
+            final alreadyRequested =
+                _joinRequestController.errorCode == 'ALREADY_REQUESTED';
+
             setSheetState(() {
               isSubmittingJoinRequest = false;
 
-              if (success) {
-                joinRequestSubmitted = true;
+              if (success || alreadyRequested) {
+                joinRequestStatus = 'PENDING';
+                details['joinRequestStatus'] = 'PENDING';
               } else {
                 joinRequestError =
                     _joinRequestController.errorMessage ??
@@ -1128,18 +1140,21 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                         ),
                       ),
 
-                    if (joinRequestSubmitted)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
+                    if (joinRequestStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          'Your join request has been submitted!',
+                          _joinStatusMessage(joinRequestStatus!),
                           style: TextStyle(
-                            color: Colors.green,
+                            color: joinRequestStatus == 'REJECTED'
+                                ? Colors.red
+                                : Colors.green,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
-                    if (canMessage) ...[
+                    
+                    if (canMessage || canJoin) ...[
                       const Divider(height: 24),
                       OverflowBar(
                         alignment: MainAxisAlignment.end,
@@ -1147,27 +1162,31 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                         spacing: 12,
                         overflowSpacing: 8,
                         children: [
-                          OutlinedButton(
-                            onPressed: isOpeningChat ? null : openChat,
-                            child: Text(
-                              isOpeningChat ? 'Opening chat…' : 'Message',
+                          if (canMessage)
+                            OutlinedButton(
+                              onPressed: isOpeningChat ? null : openChat,
+                              child: Text(
+                                isOpeningChat ? 'Opening chat…' : 'Message',
+                              ),
                             ),
-                          ),
-                          FilledButton(
-                            onPressed: isSubmittingJoinRequest || joinRequestSubmitted
-                                ? null
-                                : submitJoinRequest,
-                            child: Text(
-                              joinRequestSubmitted
-                                  ? 'Request Submitted'
-                                  : isSubmittingJoinRequest
-                                      ? 'Submitting...'
-                                      : 'Ask to Join Ride',
+                          if (canJoin)
+                            FilledButton(
+                              onPressed:
+                                  isSubmittingJoinRequest ||
+                                      joinRequestStatus != null
+                                  ? null
+                                  : submitJoinRequest,
+                              child: Text(
+                                _joinButtonLabel(
+                                  joinRequestStatus,
+                                  isSubmittingJoinRequest,
+                                ),
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ],
+
                   ],
                 ),
               ),
@@ -1360,6 +1379,22 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     if (value is bool) return value ? 'Yes' : 'No';
     return value.toString();
   }
+
+    String _joinButtonLabel(String? status, bool submitting) {
+    if (submitting) return 'Submitting...';
+    return switch (status) {
+      'PENDING' => 'Request Pending',
+      'ACCEPTED' => 'Joined',
+      'REJECTED' => 'Request Declined',
+      _ => 'Ask to Join Ride',
+    };
+  }
+
+  String _joinStatusMessage(String status) => switch (status) {
+    'ACCEPTED' => 'You have joined this ride.',
+    'REJECTED' => 'The poster declined your request.',
+    _ => 'Your join request has been sent. Waiting for the poster to respond.',
+  };
 
   MaterialColor _colorFor(MapRideItem item) =>
       item.isOffer ? Colors.orange : Colors.blue;
