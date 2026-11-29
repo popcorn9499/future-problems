@@ -10,6 +10,7 @@ import com.gobison.backend.features.user.domain.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -44,6 +45,9 @@ public class GetConversationsService {
                     latestMessage == null ? null : latestMessage.getSentAt(),
                     unreadCount));
         }
+        convoSummaryList.sort(Comparator.comparing(
+                ConversationSummaryResponse::lastMessageAt,
+                Comparator.nullsLast(Comparator.reverseOrder())));
         return convoSummaryList;
     }
 
