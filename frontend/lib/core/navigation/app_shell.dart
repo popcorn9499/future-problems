@@ -11,9 +11,9 @@ import 'package:gobison/core/navigation/no_animation_page_route.dart';
 import 'package:gobison/features/auth/presentation/login_page.dart';
 import 'package:gobison/features/messages/messaging_controller.dart';
 import 'package:gobison/core/services/session_service.dart';
+import 'tab_refresh.dart';
 
 import 'app_sidebar.dart';
-import 'dashboard_ride_navigation.dart';
 
 class AppShell extends StatefulWidget {
   final Widget dashboardPage;
@@ -48,7 +48,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _isSidebarExpanded = true;
   bool _logoutInProgress = false;
   Timer? _unreadTimer;
-  final _dashboardTarget = ValueNotifier<DashboardRideTarget?>(null);
 
   @override
   void initState() {
@@ -89,7 +88,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _dashboardTarget.dispose();
     _unreadTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -102,39 +100,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _selectPage(int index) {
+    // Switching to a tab: let it reload data that might be stale
+    // (e.g. a ride was just created and then user switched back to dashboard, it should be updated).
+    if (index != _selectedIndex) {
+      TabRefresh.request(index);
+    }
     setState(() {
       _selectedIndex = index;
     });
-    if (index != 0) _dashboardTarget.value = null;
-  }
-
-  void _openDashboardRide(DashboardRideTarget target) {
-    _selectPage(0);
-    _dashboardTarget.value = null;
-    _dashboardTarget.value = target;
   }
 
   Future<void> handleLogout() async {
     if (_logoutInProgress) return;
     _logoutInProgress = true;
     try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('Log out?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Stay signed in'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Log out'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || confirmed != true) return;
       await SessionService().logout();
 
       if (!mounted) return;
@@ -251,11 +230,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     ),
                   ),
                   Expanded(
-                    child: DashboardRideNavigation(
-                      target: _dashboardTarget,
-                      openDashboardRide: _openDashboardRide,
-                      child: IndexedStack(index: _selectedIndex, children: pages),
-                    ),
+                    child: IndexedStack(index: _selectedIndex, children: pages),
                   ),
                 ],
               ),
