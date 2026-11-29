@@ -89,6 +89,9 @@ public class ReviewJoinRequestService {
 
         verifyOwnerThenPending(ownerEmail, offer.getUserId(), joinRequest);
 
+        if ("FULL".equals(offer.getStatus())) {
+            throw new JoinRequestException(POSTING_FULL);
+        }
         if (!"OPEN".equals(offer.getStatus())) {
             throw new JoinRequestException(POSTING_CLOSED);
         }
@@ -120,6 +123,9 @@ public class ReviewJoinRequestService {
 
         verifyOwnerThenPending(ownerEmail, request.getUserId(), joinRequest);
 
+        if ("FULL".equals(request.getStatus())) {
+            throw new JoinRequestException(POSTING_FULL);
+        }
         if (!"OPEN".equals(request.getStatus())) {
             throw new JoinRequestException(POSTING_CLOSED);
         }

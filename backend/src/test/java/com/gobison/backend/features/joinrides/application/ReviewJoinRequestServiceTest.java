@@ -240,6 +240,21 @@ class ReviewJoinRequestServiceTest {
                 .updateStatus(anyLong(), anyString());
     }
 
+        @Test
+    void acceptFailsWithPostingFullWhenTheOfferIsMarkedFull() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(closedOffer())); // status FULL
+
+        JoinRequestException exception = assertThrows(
+                JoinRequestException.class,
+                () -> service.accept(JOIN_ID, OWNER_EMAIL)
+        );
+
+        assertEquals(JoinRequestException.Reason.POSTING_FULL, exception.getReason());
+    }
+
         // ---- seat limit ----
  
     @Test
