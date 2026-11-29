@@ -7,7 +7,10 @@ public class JoinRequestException extends RuntimeException {
         OWN_POSTING,
         ALREADY_JOINED,
         ALREADY_REQUESTED,
-        POSTING_CLOSED
+        POSTING_CLOSED,
+        JOIN_REQUEST_NOT_FOUND,
+        NOT_POSTING_OWNER,
+        JOIN_REQUEST_NOT_PENDING
     }
 
     private final Reason reason;

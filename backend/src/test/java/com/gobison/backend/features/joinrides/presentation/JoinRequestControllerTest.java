@@ -1,9 +1,8 @@
-
 package com.gobison.backend.features.joinrides.presentation;
 
+import com.gobison.backend.features.joinrides.application.ReviewJoinRequestService;
 import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,9 +16,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class JoinRequestControllerTest {
@@ -31,12 +33,18 @@ class JoinRequestControllerTest {
     @Mock
     private SubmitJoinRequestService submitJoinRequestService;
 
+    @Mock
+    private ReviewJoinRequestService reviewJoinRequestService;
+
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         JoinRequestController controller =
-                new JoinRequestController(submitJoinRequestService);
+                new JoinRequestController(
+                        submitJoinRequestService,
+                        reviewJoinRequestService
+                );
 
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new JoinRequestExceptionHandler())
