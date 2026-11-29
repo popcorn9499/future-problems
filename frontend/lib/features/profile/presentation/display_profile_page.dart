@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/models/user.dart';
 import '../../../core/models/user_profile.dart';
+import '../../../core/models/user_review.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/avatar_color_option.dart';
 import '../../../core/theme/app_colors.dart';
@@ -9,6 +10,7 @@ import '../../../core/widgets/user_avatar.dart';
 import 'edit_profile_page.dart';
 import '../profile_controller.dart';
 import '../profile_service.dart';
+import 'user_rating_view.dart';
 
 typedef ProfileEditCallback = Future<UserProfile?> Function(
   User user,
@@ -24,6 +26,7 @@ class DisplayProfilePage extends StatefulWidget {
     this.onEdit,
     this.onEditProfile,
     this.onAccountDeleted,
+    this.profileService,
   });
 
   final User user;
@@ -32,6 +35,7 @@ class DisplayProfilePage extends StatefulWidget {
   final VoidCallback? onEdit;
   final ProfileEditCallback? onEditProfile;
   final VoidCallback? onAccountDeleted;
+  final ProfileService? profileService;
 
   @override
   State<DisplayProfilePage> createState() => _DisplayProfilePageState();
@@ -39,8 +43,10 @@ class DisplayProfilePage extends StatefulWidget {
 
 class _DisplayProfilePageState extends State<DisplayProfilePage> {
   late final ProfileController _controller;
+  late final ProfileService _profileService;
   late User _user;
   late UserProfile _profile;
+  Future<UserReviewSummary>? _reviews;
 
   bool get _isOwnProfile => widget.profile.userId == widget.currentUserId;
 
@@ -50,6 +56,8 @@ class _DisplayProfilePageState extends State<DisplayProfilePage> {
     _user = widget.user;
     _profile = widget.profile;
     _controller = ProfileController(ProfileService());
+    _profileService = widget.profileService ?? ProfileService();
+    if (_isOwnProfile) _loadReviews();
   }
 
   @override
@@ -57,6 +65,15 @@ class _DisplayProfilePageState extends State<DisplayProfilePage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.user != widget.user) _user = widget.user;
     if (oldWidget.profile != widget.profile) _profile = widget.profile;
+    if (oldWidget.profile != widget.profile ||
+        oldWidget.currentUserId != widget.currentUserId) {
+      _reviews = null;
+      if (_isOwnProfile) _loadReviews();
+    }
+  }
+
+  void _loadReviews() {
+    _reviews = _profileService.getUserReviews(userId: _user.email);
   }
 
   @override
@@ -191,6 +208,40 @@ class _DisplayProfilePageState extends State<DisplayProfilePage> {
                           ),
                         ),
                         if (_isOwnProfile) ...[
+                          const SizedBox(height: 8),
+                          FutureBuilder<UserReviewSummary>(
+                            future: _reviews,
+                            builder: (context, snapshot) {
+                              if (snapshot.hasError) {
+                                return Center(
+                                  child: TextButton(
+                                    onPressed: () => setState(_loadReviews),
+                                    child: const Text(
+                                      'Could not load ratings. Try again.',
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (!snapshot.hasData) {
+                                return const Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                );
+                              }
+                              return UserRatingStars(
+                                summary: snapshot.data!,
+                                onTap: () => showUserReviewsSheet(
+                                  context,
+                                  summary: snapshot.data!,
+                                ),
+                              );
+                            },
+                          ),
                           const SizedBox(height: 16),
                           Center(
                             child: OutlinedButton.icon(
@@ -203,8 +254,12 @@ class _DisplayProfilePageState extends State<DisplayProfilePage> {
                         const SizedBox(height: 32),
                         if (_hasText(_profile.description))
                           _section(context, 'About Me', _profile.description!),
-                        if (_profile.age != null)
-                          _section(context, 'Age', _profile.age.toString()),
+                        if (_profile.displayAge != null)
+                          _section(
+                            context,
+                            'Age',
+                            _profile.displayAge.toString(),
+                          ),
                         if (_hasText(_profile.pronouns))
                           _section(context, 'Pronouns', _profile.pronouns!),
                       ],
@@ -270,12 +325,17 @@ class _DisplayProfilePageState extends State<DisplayProfilePage> {
   bool _hasText(String? value) => value != null && value.trim().isNotEmpty;
 
   Widget _section(BuildContext context, String title, String value) {
-    return Card(
-      color: Colors.white,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: ListTile(title: Text(title), subtitle: Text(value)),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: Card(
+          color: Colors.white,
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: ListTile(title: Text(title), subtitle: Text(value)),
+          ),
+        ),
       ),
     );
   }
