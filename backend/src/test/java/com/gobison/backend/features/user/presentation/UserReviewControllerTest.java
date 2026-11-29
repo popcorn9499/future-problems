@@ -47,6 +47,8 @@ class UserReviewControllerTest {
                         2,
                         true,
                         false,
+                        null,
+                        null,
                         List.of(new AnonymousReview(
                                 5,
                                 "Kind and punctual",
@@ -59,6 +61,7 @@ class UserReviewControllerTest {
                 .andExpect(jsonPath("$.averageRating").value(4.5))
                 .andExpect(jsonPath("$.reviewCount").value(2))
                 .andExpect(jsonPath("$.canReview").value(true))
+                .andExpect(jsonPath("$.currentUserRating").doesNotExist())
                 .andExpect(jsonPath("$.reviews[0].comment").value("Kind and punctual"))
                 .andExpect(jsonPath("$.reviews[0].reviewerEmail").doesNotExist());
 
@@ -72,7 +75,15 @@ class UserReviewControllerTest {
                 "ride-partner@example.com",
                 5,
                 "Kind and punctual"
-        )).thenReturn(new UserReviewSummary(5.0, 1, true, true, List.of()));
+        )).thenReturn(new UserReviewSummary(
+                5.0,
+                1,
+                true,
+                true,
+                5,
+                "Kind and punctual",
+                List.of()
+        ));
 
         mvc.perform(post(ENDPOINT)
                         .with(user("viewer@example.com"))
@@ -80,7 +91,9 @@ class UserReviewControllerTest {
                         .content("{\"rating\":5,\"comment\":\"Kind and punctual\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.averageRating").value(5.0))
-                .andExpect(jsonPath("$.hasReviewed").value(true));
+                .andExpect(jsonPath("$.hasReviewed").value(true))
+                .andExpect(jsonPath("$.currentUserRating").value(5))
+                .andExpect(jsonPath("$.currentUserComment").value("Kind and punctual"));
 
         verify(reviews).submitReview(
                 "viewer@example.com",

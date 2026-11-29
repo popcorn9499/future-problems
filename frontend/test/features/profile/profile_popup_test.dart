@@ -367,7 +367,9 @@ void main() {
               ? '{"averageRating":null,"reviewCount":0,"canReview":true,'
                     '"hasReviewed":false,"reviews":[]}'
               : '{"averageRating":4.5,"reviewCount":2,"canReview":true,'
-                    '"hasReviewed":true,"reviews":[]}',
+                    '"hasReviewed":true,"currentUserRating":3,'
+                    '"currentUserComment":"Previously saved comment",'
+                    '"reviews":[]}',
           200,
         );
       }
@@ -396,6 +398,7 @@ void main() {
       find.text('Could not save your review. Please try again.'),
       findsNothing,
     );
+    expect(find.text('Review saved successfully.'), findsOneWidget);
     expect(find.text('Update your review'), findsOneWidget);
     expect(
       tester.getSemantics(find.byKey(const Key('user-rating-stars'))).label,
@@ -408,6 +411,20 @@ void main() {
           tester.getBottomLeft(find.text('Update your review')).dy,
       greaterThan(16),
     );
+
+    await tester.tap(find.text('Update your review'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Previously saved comment',
+    );
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.byTooltip('3 stars')),
+      findsOneWidget,
+    );
+    expect(find.text('Save changes'), findsOneWidget);
   });
 
   testWidgets('review dialog is wider on desktop and fits a narrow screen', (

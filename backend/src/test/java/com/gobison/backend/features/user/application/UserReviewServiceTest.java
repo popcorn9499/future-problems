@@ -1,12 +1,14 @@
 package com.gobison.backend.features.user.application;
 
 import com.gobison.backend.features.user.domain.model.AnonymousReview;
+import com.gobison.backend.features.user.domain.model.CurrentUserReview;
 import com.gobison.backend.features.user.domain.repository.UserReviewRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,8 +31,8 @@ class UserReviewServiceTest {
                 .thenReturn(true);
         when(repository.averageRating("target@example.com")).thenReturn(4.5);
         when(repository.reviewCount("target@example.com")).thenReturn(2L);
-        when(repository.hasReviewed("reviewer@example.com", "target@example.com"))
-                .thenReturn(false);
+        when(repository.findCurrentUserReview("reviewer@example.com", "target@example.com"))
+                .thenReturn(Optional.empty());
         when(repository.findComments("target@example.com")).thenReturn(List.of(
                 new AnonymousReview(5, "Kind and punctual", Instant.parse("2026-01-01T00:00:00Z"))
         ));
@@ -49,6 +51,8 @@ class UserReviewServiceTest {
         when(repository.isActiveUser("target@example.com")).thenReturn(false);
         when(repository.averageRating("target@example.com")).thenReturn(4.5);
         when(repository.reviewCount("target@example.com")).thenReturn(2L);
+        when(repository.findCurrentUserReview("reviewer@example.com", "target@example.com"))
+                .thenReturn(Optional.empty());
         when(repository.findComments("target@example.com")).thenReturn(List.of(
                 new AnonymousReview(5, "Kind and punctual", Instant.parse("2026-01-01T00:00:00Z"))
         ));
@@ -69,6 +73,8 @@ class UserReviewServiceTest {
         when(repository.areRidePartners("reviewer@example.com", "target@example.com"))
                 .thenReturn(false);
         when(repository.averageRating("target@example.com")).thenReturn(null);
+        when(repository.findCurrentUserReview("reviewer@example.com", "target@example.com"))
+                .thenReturn(Optional.empty());
         when(repository.findComments("target@example.com")).thenReturn(List.of());
 
         var result = service.getReviews("reviewer@example.com", "target@example.com");
@@ -133,8 +139,8 @@ class UserReviewServiceTest {
                 .thenReturn(true);
         when(repository.averageRating("target@example.com")).thenReturn(5.0);
         when(repository.reviewCount("target@example.com")).thenReturn(1L);
-        when(repository.hasReviewed("reviewer@example.com", "target@example.com"))
-                .thenReturn(true);
+        when(repository.findCurrentUserReview("reviewer@example.com", "target@example.com"))
+                .thenReturn(Optional.of(new CurrentUserReview(5, "Great ride")));
         when(repository.findComments("target@example.com")).thenReturn(List.of());
 
         var result = service.submitReview(
@@ -151,6 +157,25 @@ class UserReviewServiceTest {
                 "Great ride"
         );
         assertTrue(result.hasReviewed());
+        assertEquals(5, result.currentUserRating());
+        assertEquals("Great ride", result.currentUserComment());
         assertEquals(1, result.reviewCount());
+    }
+
+    @Test
+    void includesCurrentUsersReviewEvenWhenViewingTheirOwnProfile() {
+        when(repository.isActiveUser("reviewer@example.com")).thenReturn(true);
+        when(repository.averageRating("reviewer@example.com")).thenReturn(4.0);
+        when(repository.reviewCount("reviewer@example.com")).thenReturn(1L);
+        when(repository.findCurrentUserReview("reviewer@example.com", "reviewer@example.com"))
+                .thenReturn(Optional.of(new CurrentUserReview(4, "A good ride")));
+        when(repository.findComments("reviewer@example.com")).thenReturn(List.of());
+
+        var result = service.getReviews("reviewer@example.com", "reviewer@example.com");
+
+        assertFalse(result.canReview());
+        assertFalse(result.hasReviewed());
+        assertEquals(4, result.currentUserRating());
+        assertEquals("A good ride", result.currentUserComment());
     }
 }

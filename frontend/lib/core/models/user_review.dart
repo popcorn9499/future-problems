@@ -24,6 +24,8 @@ class UserReviewSummary {
     required this.reviewCount,
     required this.canReview,
     required this.hasReviewed,
+    required this.currentUserRating,
+    required this.currentUserComment,
     required this.reviews,
   });
 
@@ -31,6 +33,8 @@ class UserReviewSummary {
   final int reviewCount;
   final bool canReview;
   final bool hasReviewed;
+  final int? currentUserRating;
+  final String? currentUserComment;
   final List<AnonymousReview> reviews;
 
   factory UserReviewSummary.fromJson(Map<String, dynamic> json) {
@@ -40,6 +44,8 @@ class UserReviewSummary {
       reviewCount: json['reviewCount'] as int? ?? 0,
       canReview: json['canReview'] as bool? ?? false,
       hasReviewed: json['hasReviewed'] as bool? ?? false,
+      currentUserRating: json['currentUserRating'] as int?,
+      currentUserComment: json['currentUserComment'] as String?,
       reviews: rawReviews is List
           ? rawReviews
                 .whereType<Map<String, dynamic>>()

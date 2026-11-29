@@ -23,11 +23,14 @@ public class UserReviewService {
         boolean canReview = reviews.isActiveUser(reviewee)
                 && !reviewer.equals(reviewee)
                 && reviews.areRidePartners(reviewer, reviewee);
+        var currentUserReview = reviews.findCurrentUserReview(reviewer, reviewee);
         return new UserReviewSummary(
                 reviews.averageRating(reviewee),
                 reviews.reviewCount(reviewee),
                 canReview,
-                canReview && reviews.hasReviewed(reviewer, reviewee),
+                canReview && currentUserReview.isPresent(),
+                currentUserReview.map(review -> review.rating()).orElse(null),
+                currentUserReview.map(review -> review.comment()).orElse(null),
                 reviews.findComments(reviewee)
         );
     }

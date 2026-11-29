@@ -1,12 +1,14 @@
 package com.gobison.backend.features.user.infrastructure.persistence;
 
 import com.gobison.backend.features.user.domain.model.AnonymousReview;
+import com.gobison.backend.features.user.domain.model.CurrentUserReview;
 import com.gobison.backend.features.user.domain.repository.UserReviewRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public class UserReviewRepositoryImpl implements UserReviewRepository {
@@ -60,14 +62,26 @@ public class UserReviewRepositoryImpl implements UserReviewRepository {
     }
 
     @Override
-    public boolean hasReviewed(String reviewerEmail, String revieweeEmail) {
-        Boolean reviewed = jdbcTemplate.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM user_reviews WHERE lower(reviewer_email) = lower(?) AND lower(reviewee_email) = lower(?))",
-                Boolean.class,
+    public Optional<CurrentUserReview> findCurrentUserReview(
+            String reviewerEmail,
+            String revieweeEmail
+    ) {
+        return jdbcTemplate.query(
+                """
+                SELECT rating, comment
+                FROM user_reviews
+                WHERE lower(reviewer_email) = lower(?)
+                  AND lower(reviewee_email) = lower(?)
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                """,
+                (rs, rowNum) -> new CurrentUserReview(
+                        rs.getInt("rating"),
+                        rs.getString("comment")
+                ),
                 reviewerEmail,
                 revieweeEmail
-        );
-        return Boolean.TRUE.equals(reviewed);
+        ).stream().findFirst();
     }
 
     @Override

@@ -7,5 +7,7 @@ public record UserReviewSummary(
         long reviewCount,
         boolean canReview,
         boolean hasReviewed,
+        Integer currentUserRating,
+        String currentUserComment,
         List<AnonymousReview> reviews
 ) {}

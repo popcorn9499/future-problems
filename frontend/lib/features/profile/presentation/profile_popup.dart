@@ -154,7 +154,11 @@ class _ProfilePopupState extends State<_ProfilePopup> {
   Future<void> _writeReview(UserReviewSummary summary) async {
     final draft = await showDialog<_ReviewDraft>(
       context: context,
-      builder: (_) => _ReviewDialog(hasReviewed: summary.hasReviewed),
+      builder: (_) => _ReviewDialog(
+        hasReviewed: summary.hasReviewed,
+        initialRating: summary.currentUserRating,
+        initialComment: summary.currentUserComment,
+      ),
     );
     if (draft == null || !mounted) return;
 
@@ -172,6 +176,9 @@ class _ProfilePopupState extends State<_ProfilePopup> {
       setState(() {
         _reviews = widget.service.getUserReviews(userId: widget.member.id);
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Review saved successfully.')),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(
@@ -591,17 +598,32 @@ class _ReviewDraft {
 }
 
 class _ReviewDialog extends StatefulWidget {
-  const _ReviewDialog({required this.hasReviewed});
+  const _ReviewDialog({
+    required this.hasReviewed,
+    required this.initialRating,
+    required this.initialComment,
+  });
 
   final bool hasReviewed;
+  final int? initialRating;
+  final String? initialComment;
 
   @override
   State<_ReviewDialog> createState() => _ReviewDialogState();
 }
 
 class _ReviewDialogState extends State<_ReviewDialog> {
-  final _commentController = TextEditingController();
-  int _rating = 0;
+  late final TextEditingController _commentController;
+  late int _rating;
+
+  @override
+  void initState() {
+    super.initState();
+    _commentController = TextEditingController(
+      text: widget.initialComment ?? '',
+    );
+    _rating = widget.initialRating ?? 0;
+  }
 
   @override
   void dispose() {
@@ -679,7 +701,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                         : _commentController.text.trim(),
                   ),
                 ),
-          child: const Text('Submit'),
+          child: Text(widget.hasReviewed ? 'Save changes' : 'Submit'),
         ),
       ],
     );
