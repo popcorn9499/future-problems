@@ -927,7 +927,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     final canJoin = !isOwnPosting;
     var isOpeningChat = false;
     var isSubmittingJoinRequest = false;
-    // null = no request yet, otherwise PENDING / ACCEPTED / REJECTED
+    // null = no request yet, otherwise PENDING / ACCEPTED / DECLINED
     var joinRequestStatus = details['joinRequestStatus'] as String?;
     String? joinRequestError;
     String? chatError;
@@ -1146,7 +1146,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                         child: Text(
                           _joinStatusMessage(joinRequestStatus!),
                           style: TextStyle(
-                            color: joinRequestStatus == 'REJECTED'
+                            color: joinRequestStatus == 'DECLINED'
                                 ? Colors.red
                                 : Colors.green,
                             fontWeight: FontWeight.bold,
@@ -1385,14 +1385,14 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     return switch (status) {
       'PENDING' => 'Request Pending',
       'ACCEPTED' => 'Joined',
-      'REJECTED' => 'Request Declined',
+      'DECLINED' => 'Request Declined',
       _ => 'Ask to Join Ride',
     };
   }
 
   String _joinStatusMessage(String status) => switch (status) {
     'ACCEPTED' => 'You have joined this ride.',
-    'REJECTED' => 'The poster declined your request.',
+    'DECLINED' => 'The poster declined your request.',
     _ => 'Your join request has been sent. Waiting for the poster to respond.',
   };
 

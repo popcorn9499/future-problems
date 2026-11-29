@@ -14,6 +14,7 @@ import '../../profile/presentation/profile_popup.dart';
 import '../../profile/profile_service.dart';
 import '../dashboard_controller.dart';
 import '../dashboard_service.dart';
+import 'pending_join_requests_dialog.dart';
 
 
 const List<(String, String)> _weekdays = [
@@ -70,6 +71,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _dashboardService = widget.dashboardService ?? DashboardService();
     _dashboardController = DashboardController(_dashboardService);
     _dashboardController.loadAgreements();
+    _dashboardController.loadPendingJoinRequests();
     TabRefresh.dashboard.addListener(_reloadAgreements);
   }
 
@@ -78,6 +80,15 @@ class _DashboardPageState extends State<DashboardPage> {
   void _showProfile(AgreementMember member) =>
     showProfilePopup(context, member: member, currentUserId: widget.user.id, service: _profiles);
 
+  void _showPendingJoinRequests(List<RideAgreement> group) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => PendingJoinRequestsDialog(
+        controller: _dashboardController,
+        agreements: group,
+      ),
+    );
+  }
   @override
   void dispose() {
     TabRefresh.dashboard.removeListener(_reloadAgreements);
@@ -336,16 +347,31 @@ class _DashboardPageState extends State<DashboardPage> {
               final ticket = group.length == 1
                   ? _TicketCard(agreement: ride, currentUserId: widget.user.email)
                   : _RoundTripGroup(agreements: group, currentUserId: widget.user.email);
-              if (!ride.createdByCurrentUser || (ride.listingType != 'REQUEST' && ride.listingType != 'OFFER') ||
+
+              if (!ride.createdByCurrentUser ||
+                  (ride.listingType != 'REQUEST' && ride.listingType != 'OFFER') ||
                   group.every((leg) => leg.status.toUpperCase() == 'CANCELLED')) {
                 return ticket;
               }
 
               final editable = _editableLegs(ride);
+              final pendingRequests = controller.getPendingRequestsFor(group);
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ticket,
+                  if (pendingRequests.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => _showPendingJoinRequests(group),
+                        icon: const Icon(Icons.people_outline),
+                        label: Text(
+                          'View join requests (${pendingRequests.length})',
+                        ),
+                      ),
+                    ),
                   if (editable.isNotEmpty)
                     Align(
                       alignment: Alignment.centerRight,
