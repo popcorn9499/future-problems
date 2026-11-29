@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gobison/core/models/user.dart';
+import 'package:gobison/core/widgets/ride_location_privacy_note.dart';
 import 'package:gobison/features/dashboard/dashboard_service.dart';
 import 'package:gobison/features/dashboard/presentation/dashboard_page.dart';
 import 'package:gobison/features/ride_offer/ride_offer_service.dart';
@@ -92,6 +93,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(gets, unorderedEquals(ids));
       expect(find.text(roundTrip ? 'Edit both legs' : 'Edit ride offer'), findsOneWidget);
+      expect(find.byType(RideLocationPrivacyNote), findsOneWidget);
       if (roundTrip) {
         await tester.tap(find.byTooltip('Pick on map'));
         await tester.pumpAndSettle();
@@ -102,6 +104,7 @@ void main() {
         await tester.tap(find.text('Use this location'));
         await tester.pumpAndSettle();
         expect(find.text('Pickup label'), findsOneWidget);
+        expect(find.byType(RideLocationPrivacyNote), findsOneWidget);
       }
       final seats = find.widgetWithText(TextFormField, 'Available seats');
       final drivers = find.widgetWithText(SwitchListTile, 'Looking for a driver');
