@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/models/ride_agreement.dart';
 import '../../../core/theme/app_colors.dart';
 import '../dashboard_controller.dart';
+import '../../join_rides/join_request_service.dart';
 
 class PendingJoinRequestsDialog extends StatefulWidget {
   const PendingJoinRequestsDialog({
@@ -37,18 +38,40 @@ class _PendingJoinRequestsDialogState
       } else {
         await widget.controller.rejectJoinRequest(joinId);
       }
-    } catch (_) {
-      if (!mounted) return;
+    } catch (e) {
+        if (!mounted) return;
 
-      setState(() {
-        _actionError =
-            'Unable to ${accept ? 'accept' : 'decline'} this request. Please try again.';
-      });
+        // A 409 means the list on screen is out of date (ride full, request
+        // already handled), so refresh it as well as explaining why.
+        if (e is JoinRequestException && e.statusCode == 409) {
+          widget.controller.loadPendingJoinRequests();
+        }
+
+        setState(() => _actionError = _errorMessage(e, accept));
     } finally {
       if (mounted) {
         setState(() => _processingJoinId = null);
       }
     }
+  }
+
+    String _errorMessage(Object error, bool accept) {
+    if (error is JoinRequestException) {
+      switch (error.code) {
+        case 'POSTING_FULL':
+          return 'There are no seats left on this ride. '
+              'You can decline the remaining requests.';
+        case 'POSTING_CLOSED':
+          return 'This posting is no longer open.';
+        case 'JOIN_REQUEST_NOT_PENDING':
+          return 'This request has already been handled.';
+        case 'JOIN_REQUEST_NOT_FOUND':
+        case 'POSTING_NOT_FOUND':
+          return 'This request no longer exists.';
+      }
+    }
+    return 'Unable to ${accept ? 'accept' : 'decline'} this request. '
+        'Please try again.';
   }
 
   @override

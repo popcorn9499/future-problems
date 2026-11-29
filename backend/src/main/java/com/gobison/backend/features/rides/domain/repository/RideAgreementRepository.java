@@ -14,4 +14,13 @@ public interface RideAgreementRepository {
     Long createForRequest(UUID requestId);
 
     void addMember(Long agreementId, String userEmail, String role);
+
+    /** How many members of the agreement have this role (DRIVER or PASSENGER). */
+    int countMembers(Long agreementId, String role);
+
+    /** Sets the offer, and the other leg if it is a round trip, to FULL. */
+    void markOfferFull(UUID offerId);
+
+    /** Sets the request, and the other leg if it is a round trip, to FULL. */
+    void markRequestFull(UUID requestId);
 }

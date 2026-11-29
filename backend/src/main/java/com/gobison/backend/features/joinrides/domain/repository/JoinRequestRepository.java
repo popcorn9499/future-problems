@@ -31,6 +31,8 @@ public interface JoinRequestRepository {
     Optional<JoinRequest> updateStatus(Long joinId, String status);
 
         boolean isMemberOfOffer(UUID offerId, String userEmail);
+    
+    Optional<JoinRequest> findByIdForUpdate(Long joinId);
 
     boolean isMemberOfRequest(UUID requestId, String userEmail);
 

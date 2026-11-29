@@ -3,6 +3,7 @@ package com.gobison.backend.features.joinrides.infrastructure.persistence;
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,6 +115,15 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
 
         return Optional.of(entity.toDomain());
     }
+
+    @Override
+    @Transactional
+    public Optional<JoinRequest> findByIdForUpdate(Long joinId) {
+        var entity = entityManager.find(
+                JoinRequestEntity.class, joinId, LockModeType.PESSIMISTIC_WRITE);
+        return Optional.ofNullable(entity).map(JoinRequestEntity::toDomain);
+    }
+
 
         @Override
     @Transactional(readOnly = true)

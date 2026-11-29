@@ -2,6 +2,8 @@ package com.gobison.backend.features.joinrides.application;
 
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
+import com.gobison.backend.features.rides.domain.model.RideOffer;
+import com.gobison.backend.features.rides.domain.model.RideRequest;
 import com.gobison.backend.features.rides.domain.model.RideType;
 import com.gobison.backend.features.rides.domain.repository.RideAgreementRepository;
 import com.gobison.backend.features.rides.domain.repository.RideOfferRepository;
@@ -11,10 +13,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.*;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.JOIN_REQUEST_NOT_FOUND;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.JOIN_REQUEST_NOT_PENDING;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.NOT_POSTING_OWNER;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.POSTING_CLOSED;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.POSTING_FULL;
+import static com.gobison.backend.features.joinrides.application.JoinRequestException.Reason.POSTING_NOT_FOUND;
 
 @Service
 public class ReviewJoinRequestService {
+
+    private static final String DRIVER = "DRIVER";
+    private static final String PASSENGER = "PASSENGER";
+
+    /** A ride request needs exactly one driver. */
+    private static final int DRIVERS_NEEDED = 1;
 
     private final JoinRequestRepository joinRequestRepository;
     private final RideOfferRepository rideOfferRepository;
@@ -34,53 +47,14 @@ public class ReviewJoinRequestService {
 
     @Transactional
     public JoinRequest accept(Long joinId, String ownerEmail) {
-        JoinRequest joinRequest = getPendingRequest(joinId);
+        // Locks the row, so a double click can't accept the same request twice.
+        JoinRequest joinRequest = joinRequestRepository.findByIdForUpdate(joinId)
+                .orElseThrow(() -> new JoinRequestException(JOIN_REQUEST_NOT_FOUND));
 
         if (joinRequest.getOfferId() != null) {
-            var offer = rideOfferRepository.findById(joinRequest.getOfferId())
-                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
-
-            verifyOwner(ownerEmail, offer.getUserId());
-
-            if (!"OPEN".equals(offer.getStatus())) {
-                throw new JoinRequestException(POSTING_CLOSED);
-            }
-
-            UUID agreementOfferId = getArrivalOfferId(offer);
-
-            Long agreementId = rideAgreementRepository
-                    .findIdByOfferId(agreementOfferId)
-                    .orElseGet(() ->
-                            rideAgreementRepository.createForOffer(agreementOfferId));
-
-            rideAgreementRepository.addMember(
-                    agreementId,
-                    joinRequest.getUserEmail(),
-                    joinRequest.getRole()
-            );
-
+            acceptForOffer(joinRequest, ownerEmail);
         } else {
-            var request = rideRequestRepository.findById(joinRequest.getRequestId())
-                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
-
-            verifyOwner(ownerEmail, request.getUserId());
-
-            if (!"OPEN".equals(request.getStatus())) {
-                throw new JoinRequestException(POSTING_CLOSED);
-            }
-
-            UUID agreementRequestId = getArrivalRequestId(request);
-
-            Long agreementId = rideAgreementRepository
-                    .findIdByRequestId(agreementRequestId)
-                    .orElseGet(() ->
-                            rideAgreementRepository.createForRequest(agreementRequestId));
-
-            rideAgreementRepository.addMember(
-                    agreementId,
-                    joinRequest.getUserEmail(),
-                    joinRequest.getRole()
-            );
+            acceptForRequest(joinRequest, ownerEmail);
         }
 
         return joinRequestRepository.updateStatus(joinId, "ACCEPTED")
@@ -89,45 +63,103 @@ public class ReviewJoinRequestService {
 
     @Transactional
     public JoinRequest reject(Long joinId, String ownerEmail) {
-        JoinRequest joinRequest = getPendingRequest(joinId);
+        JoinRequest joinRequest = joinRequestRepository.findByIdForUpdate(joinId)
+                .orElseThrow(() -> new JoinRequestException(JOIN_REQUEST_NOT_FOUND));
 
+        String postingOwner;
         if (joinRequest.getOfferId() != null) {
-            var offer = rideOfferRepository.findById(joinRequest.getOfferId())
-                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
-
-            verifyOwner(ownerEmail, offer.getUserId());
-
+            postingOwner = rideOfferRepository.findById(joinRequest.getOfferId())
+                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND))
+                    .getUserId();
         } else {
-            var request = rideRequestRepository.findById(joinRequest.getRequestId())
-                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
-
-            verifyOwner(ownerEmail, request.getUserId());
+            postingOwner = rideRequestRepository.findById(joinRequest.getRequestId())
+                    .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND))
+                    .getUserId();
         }
+
+        verifyOwnerThenPending(ownerEmail, postingOwner, joinRequest);
 
         return joinRequestRepository.updateStatus(joinId, "DECLINED")
                 .orElseThrow(() -> new JoinRequestException(JOIN_REQUEST_NOT_FOUND));
     }
 
-    private JoinRequest getPendingRequest(Long joinId) {
-        JoinRequest joinRequest = joinRequestRepository.findById(joinId)
-                .orElseThrow(() -> new JoinRequestException(JOIN_REQUEST_NOT_FOUND));
+    private void acceptForOffer(JoinRequest joinRequest, String ownerEmail) {
+        RideOffer offer = rideOfferRepository.findById(joinRequest.getOfferId())
+                .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
+
+        verifyOwnerThenPending(ownerEmail, offer.getUserId(), joinRequest);
+
+        if (!"OPEN".equals(offer.getStatus())) {
+            throw new JoinRequestException(POSTING_CLOSED);
+        }
+
+        // For a round trip the agreement hangs off the arrival leg.
+        UUID anchorOfferId = getArrivalOfferId(offer);
+
+        Long agreementId = rideAgreementRepository.findIdByOfferId(anchorOfferId)
+                .orElseGet(() -> rideAgreementRepository.createForOffer(anchorOfferId));
+
+        if (rideAgreementRepository.countMembers(agreementId, PASSENGER)
+                >= offer.getPassengerNum()) {
+            throw new JoinRequestException(POSTING_FULL);
+        }
+
+        // addMember ignores a member who is already there.
+        rideAgreementRepository.addMember(
+                agreementId, joinRequest.getUserEmail(), joinRequest.getRole());
+
+        if (rideAgreementRepository.countMembers(agreementId, PASSENGER)
+                >= offer.getPassengerNum()) {
+            rideAgreementRepository.markOfferFull(joinRequest.getOfferId());
+        }
+    }
+
+    private void acceptForRequest(JoinRequest joinRequest, String ownerEmail) {
+        RideRequest request = rideRequestRepository.findById(joinRequest.getRequestId())
+                .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
+
+        verifyOwnerThenPending(ownerEmail, request.getUserId(), joinRequest);
+
+        if (!"OPEN".equals(request.getStatus())) {
+            throw new JoinRequestException(POSTING_CLOSED);
+        }
+
+        UUID anchorRequestId = getArrivalRequestId(request);
+
+        Long agreementId = rideAgreementRepository.findIdByRequestId(anchorRequestId)
+                .orElseGet(() -> rideAgreementRepository.createForRequest(anchorRequestId));
+
+        if (rideAgreementRepository.countMembers(agreementId, DRIVER) >= DRIVERS_NEEDED) {
+            throw new JoinRequestException(POSTING_FULL);
+        }
+
+        rideAgreementRepository.addMember(
+                agreementId, joinRequest.getUserEmail(), joinRequest.getRole());
+
+        if (rideAgreementRepository.countMembers(agreementId, DRIVER) >= DRIVERS_NEEDED) {
+            rideAgreementRepository.markRequestFull(joinRequest.getRequestId());
+        }
+    }
+
+    /**
+     * Ownership is checked before the status, so someone who doesn't own the
+     * posting learns nothing about the join request.
+     */
+    private void verifyOwnerThenPending(
+            String authenticatedEmail,
+            String postingOwnerEmail,
+            JoinRequest joinRequest) {
+
+        if (!authenticatedEmail.equals(postingOwnerEmail)) {
+            throw new JoinRequestException(NOT_POSTING_OWNER);
+        }
 
         if (!"PENDING".equals(joinRequest.getStatus())) {
             throw new JoinRequestException(JOIN_REQUEST_NOT_PENDING);
         }
-
-        return joinRequest;
     }
 
-    private void verifyOwner(String authenticatedEmail, String postingOwnerEmail) {
-        if (!authenticatedEmail.equals(postingOwnerEmail)) {
-            throw new JoinRequestException(NOT_POSTING_OWNER);
-        }
-    }
-
-    private UUID getArrivalOfferId(
-            com.gobison.backend.features.rides.domain.model.RideOffer offer) {
-
+    private UUID getArrivalOfferId(RideOffer offer) {
         if (offer.getRoundTripId() == null) {
             return offer.getOfferId();
         }
@@ -136,14 +168,12 @@ public class ReviewJoinRequestService {
                         offer.getRoundTripId(), offer.getUserId())
                 .stream()
                 .filter(leg -> leg.getRideType() == RideType.ARRIVAL)
-                .map(com.gobison.backend.features.rides.domain.model.RideOffer::getOfferId)
+                .map(RideOffer::getOfferId)
                 .findFirst()
                 .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
     }
 
-    private UUID getArrivalRequestId(
-            com.gobison.backend.features.rides.domain.model.RideRequest request) {
-
+    private UUID getArrivalRequestId(RideRequest request) {
         if (request.getRoundTripId() == null) {
             return request.getRequestId();
         }
@@ -152,7 +182,7 @@ public class ReviewJoinRequestService {
                         request.getRoundTripId(), request.getUserId())
                 .stream()
                 .filter(leg -> leg.getRideType() == RideType.ARRIVAL)
-                .map(com.gobison.backend.features.rides.domain.model.RideRequest::getRequestId)
+                .map(RideRequest::getRequestId)
                 .findFirst()
                 .orElseThrow(() -> new JoinRequestException(POSTING_NOT_FOUND));
     }

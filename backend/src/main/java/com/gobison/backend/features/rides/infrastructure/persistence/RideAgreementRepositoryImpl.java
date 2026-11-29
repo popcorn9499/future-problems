@@ -1,4 +1,3 @@
-
 package com.gobison.backend.features.rides.infrastructure.persistence;
 
 import com.gobison.backend.features.rides.domain.repository.RideAgreementRepository;
@@ -113,6 +112,59 @@ public class RideAgreementRepositoryImpl implements RideAgreementRepository {
                 agreementId,
                 userEmail,
                 role
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int countMembers(Long agreementId, String role) {
+        Integer count = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM ride_agreement_members
+                WHERE agreement_id = ?
+                  AND role = ?
+                """,
+                Integer.class,
+                agreementId,
+                role
+        );
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    @Transactional
+    public void markOfferFull(UUID offerId) {
+        jdbcTemplate.update(
+                """
+                UPDATE ride_offers
+                SET status = 'FULL'
+                WHERE status = 'OPEN'
+                  AND (offer_id = ?
+                       OR (round_trip_id IS NOT NULL
+                           AND round_trip_id = (
+                               SELECT round_trip_id FROM ride_offers WHERE offer_id = ?)))
+                """,
+                offerId,
+                offerId
+        );
+    }
+
+    @Override
+    @Transactional
+    public void markRequestFull(UUID requestId) {
+        jdbcTemplate.update(
+                """
+                UPDATE ride_requests
+                SET status = 'FULL'
+                WHERE status = 'OPEN'
+                  AND (request_id = ?
+                       OR (round_trip_id IS NOT NULL
+                           AND round_trip_id = (
+                               SELECT round_trip_id FROM ride_requests WHERE request_id = ?)))
+                """,
+                requestId,
+                requestId
         );
     }
 }
