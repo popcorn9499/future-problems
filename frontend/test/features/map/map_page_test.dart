@@ -1316,7 +1316,7 @@ group('CarpoolMultiSourceMapPage join requests', () {
   for (final (status, label) in [
     ('PENDING', 'Request Pending'),
     ('ACCEPTED', 'Joined'),
-    ('REJECTED', 'Request Declined'),
+    ('DECLINED', 'Request Declined'),
   ]) {
     testWidgets('does not allow another submission when status is $status', (
       tester,
