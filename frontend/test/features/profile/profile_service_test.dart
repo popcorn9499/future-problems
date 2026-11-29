@@ -184,6 +184,53 @@ void main() {
       });
     });
 
+    group('submitUserReview', () {
+      test('accepts a successful response without parsing its body', () async {
+        late http.Request capturedRequest;
+        final client = MockClient((request) async {
+          capturedRequest = request;
+          return http.Response('', 200);
+        });
+
+        await ProfileService(client: client).submitUserReview(
+          userId: 'ada@myumanitoba.ca',
+          rating: 4,
+          comment: 'Great ride',
+        );
+
+        expect(capturedRequest.method, 'POST');
+        expect(
+          capturedRequest.url,
+          Uri.parse(
+            '${ApiConfig.baseUrl}/api/v1/users/ada%40myumanitoba.ca/reviews',
+          ),
+        );
+        expect(capturedRequest.headers['content-type'], 'application/json');
+        expect(jsonDecode(capturedRequest.body), {
+          'rating': 4,
+          'comment': 'Great ride',
+        });
+      });
+
+      test('throws when review submission fails', () async {
+        final service = ProfileService(
+          client: MockClient((_) async => http.Response('Server error', 500)),
+        );
+
+        expect(
+          () =>
+              service.submitUserReview(userId: 'ada@myumanitoba.ca', rating: 4),
+          throwsA(
+            isA<Exception>().having(
+              (error) => error.toString(),
+              'message',
+              contains('Review submission failed (500)'),
+            ),
+          ),
+        );
+      });
+    });
+
     // new tests for viewing another user's profile
     group('getProfile', () {
       test('sends GET to the encoded public profile endpoint', () async {
@@ -193,9 +240,8 @@ void main() {
           return http.Response(jsonEncode({'firstName': 'Ada'}), 200);
         });
 
-        await ProfileService(client: client).getProfile(
-          userId: 'ada@myumanitoba.ca',
-        );
+        await ProfileService(client: client)
+            .getProfile(userId: 'ada@myumanitoba.ca');
 
         expect(capturedRequest.method, 'GET');
         expect(
@@ -223,9 +269,8 @@ void main() {
           ),
         );
 
-        final profile = await ProfileService(client: client).getProfile(
-          userId: 'ada@myumanitoba.ca',
-        );
+        final profile = await ProfileService(client: client)
+            .getProfile(userId: 'ada@myumanitoba.ca');
 
         expect(profile.userId, 'ada@myumanitoba.ca');
         expect(profile.firstName, 'Ada');
@@ -244,9 +289,8 @@ void main() {
           ),
         );
 
-        final profile = await ProfileService(client: client).getProfile(
-          userId: 'ada@myumanitoba.ca',
-        );
+        final profile = await ProfileService(client: client)
+            .getProfile(userId: 'ada@myumanitoba.ca');
 
         expect(profile.lastName, isNull);
         expect(profile.age, isNull);
@@ -259,9 +303,9 @@ void main() {
         final client = MockClient((_) async => http.Response('', 404));
 
         expect(
-          () => ProfileService(client: client).getProfile(
-            userId: 'gone@myumanitoba.ca',
-          ),
+          () =>
+              ProfileService(client: client)
+                  .getProfile(userId: 'gone@myumanitoba.ca'),
           throwsA(
             isA<Exception>().having(
               (error) => error.toString(),
@@ -272,21 +316,24 @@ void main() {
         );
       });
 
-      test('getCurrentProfile still reads the signed-in user profile', () async {
-        late http.Request capturedRequest;
-        final client = MockClient((request) async {
-          capturedRequest = request;
-          return http.Response(jsonEncode({'firstName': 'Ada'}), 200);
-        });
+      test(
+        'getCurrentProfile still reads the signed-in user profile',
+        () async {
+          late http.Request capturedRequest;
+          final client = MockClient((request) async {
+            capturedRequest = request;
+            return http.Response(jsonEncode({'firstName': 'Ada'}), 200);
+          });
 
-        await ProfileService(client: client).getCurrentProfile(userId: 'me-id');
+          await ProfileService(client: client)
+              .getCurrentProfile(userId: 'me-id');
 
-        expect(
-          capturedRequest.url,
-          Uri.parse('${ApiConfig.baseUrl}/api/v1/users/me/profile'),
-        );
-      });
+          expect(
+            capturedRequest.url,
+            Uri.parse('${ApiConfig.baseUrl}/api/v1/users/me/profile'),
+          );
+        },
+      );
     });
-
   });
 }

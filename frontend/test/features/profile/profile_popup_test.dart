@@ -20,51 +20,53 @@ void main() {
   );
 
   Future<void> openPopup(
-  WidgetTester tester,
-  http.Client client, {
-  Size size = const Size(1000, 800),
-  String currentUserId = 'current-user@myumanitoba.ca',
-  http.Client? messagingClient,
-}) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+    WidgetTester tester,
+    http.Client client, {
+    Size size = const Size(1000, 800),
+    String currentUserId = 'current-user@myumanitoba.ca',
+    http.Client? messagingClient,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () => showProfilePopup(
-                context,
-                member: member,
-                currentUserId: currentUserId,
-                service: ProfileService(client: client),
-                messagingService: MessagingService(
-                  client: messagingClient ?? MockClient((_) async {
-                    return http.Response('', 500);
-                  }),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showProfilePopup(
+                  context,
+                  member: member,
+                  currentUserId: currentUserId,
+                  service: ProfileService(client: client),
+                  messagingService: MessagingService(
+                    client:
+                        messagingClient ??
+                        MockClient((_) async {
+                          return http.Response('', 500);
+                        }),
+                  ),
                 ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
 
-  await tester.tap(find.text('open'));
-  await tester.pump();
-}
+    await tester.tap(find.text('open'));
+    await tester.pump();
+  }
 
   testWidgets('shows the name and a spinner while loading', (tester) async {
     final completer = Completer<http.Response>();
     await openPopup(tester, MockClient((_) => completer.future));
 
     expect(find.text('Ada Lovelace'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
 
     completer.complete(http.Response('{"firstName":"Ada"}', 200));
     await tester.pumpAndSettle();
@@ -77,7 +79,9 @@ void main() {
     await openPopup(
       tester,
       MockClient((request) async {
-        requested = request.url;
+        if (request.url.path.endsWith('/profile')) {
+          requested = request.url;
+        }
         return http.Response(
           '{"firstName":"Ada","lastName":"Lovelace","age":36,'
           '"pronouns":"she/her","description":"Likes maths",'
@@ -179,197 +183,406 @@ void main() {
   });
 
   testWidgets('shows a message button when viewing another user', (
-  tester,
-) async {
+    tester,
+  ) async {
     await openPopup(
       tester,
-      MockClient(
-        (_) async => http.Response('{"firstName":"Ada"}', 200),
-      ),
+      MockClient((_) async => http.Response('{"firstName":"Ada"}', 200)),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Message'), findsOneWidget);
   });
 
-  testWidgets('Message opens a chat with the selected user', (
-  tester,
-) async {
-  final requests = <http.Request>[];
+  testWidgets('Message opens a chat with the selected user', (tester) async {
+    final requests = <http.Request>[];
 
-  final messagingClient = MockClient((request) async {
-    requests.add(request);
+    final messagingClient = MockClient((request) async {
+      requests.add(request);
 
-    if (request.method == 'POST' &&
-        request.url.path.endsWith('/api/v1/conversation')) {
-      return http.Response(
-        '{"conversationId":"conversation-123"}',
-        201,
-      );
-    }
+      if (request.method == 'POST' &&
+          request.url.path.endsWith('/api/v1/conversation')) {
+        return http.Response('{"conversationId":"conversation-123"}', 201);
+      }
 
-    if (request.method == 'GET' &&
-        request.url.path.endsWith('/api/v1/conversations')) {
-      return http.Response(
-        jsonEncode({
-          'conversations': [
-            {
-              'conversationId': 'conversation-123',
-              'participant': {
-                'userId': 'ada@myumanitoba.ca',
-                'firstName': 'Ada',
-                'lastName': 'Lovelace',
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/api/v1/conversations')) {
+        return http.Response(
+          jsonEncode({
+            'conversations': [
+              {
+                'conversationId': 'conversation-123',
+                'participant': {
+                  'userId': 'ada@myumanitoba.ca',
+                  'firstName': 'Ada',
+                  'lastName': 'Lovelace',
+                },
+                'lastMessage': '',
+                'lastMessageAt': null,
+                'unreadCount': 0,
               },
-              'lastMessage': '',
-              'lastMessageAt': null,
-              'unreadCount': 0,
-            },
-          ],
-        }),
-        200,
-      );
-    }
+            ],
+          }),
+          200,
+        );
+      }
 
-    if (request.url.path.endsWith('/messages')) {
-      return http.Response('{"messages":[]}', 200);
-    }
+      if (request.url.path.endsWith('/messages')) {
+        return http.Response('{"messages":[]}', 200);
+      }
 
-    if (request.method == 'PATCH') {
-      return http.Response('{}', 200);
-    }
+      if (request.method == 'PATCH') {
+        return http.Response('{}', 200);
+      }
 
-    return http.Response('Not found', 404);
-  });
+      return http.Response('Not found', 404);
+    });
 
-  await openPopup(
-    tester,
-    MockClient(
-      (_) async => http.Response('{"firstName":"Ada"}', 200),
-    ),
-    messagingClient: messagingClient,
-  );
+    await openPopup(
+      tester,
+      MockClient((_) async => http.Response('{"firstName":"Ada"}', 200)),
+      messagingClient: messagingClient,
+    );
 
-  await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-  await tester.tap(find.text('Message'));
-  await tester.pumpAndSettle();
+    await tester.tap(find.text('Message'));
+    await tester.pumpAndSettle();
 
-  // Verify the conversation creation request.
-  final createRequest = requests.firstWhere(
-    (request) =>
-        request.method == 'POST' &&
-        request.url.path.endsWith('/api/v1/conversation'),
-  );
-
-  expect(
-    jsonDecode(createRequest.body)['participantId'],
-    'ada@myumanitoba.ca',
-  );
-
-  // Verify the conversation was retrieved from the inbox.
-  expect(
-    requests.any(
+    // Verify the conversation creation request.
+    final createRequest = requests.firstWhere(
       (request) =>
-          request.url.path.endsWith('/api/v1/conversations'),
-    ),
-    isTrue,
-  );
+          request.method == 'POST' &&
+          request.url.path.endsWith('/api/v1/conversation'),
+    );
 
-  // verify navigation to the correct chat
-  expect(find.byType(ChatPage), findsOneWidget);
-  expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(
+      jsonDecode(createRequest.body)['participantId'],
+      'ada@myumanitoba.ca',
+    );
+
+    // Verify the conversation was retrieved from the inbox.
+    expect(
+      requests.any(
+        (request) => request.url.path.endsWith('/api/v1/conversations'),
+      ),
+      isTrue,
+    );
+
+    // verify navigation to the correct chat
+    expect(find.byType(ChatPage), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
   });
 
   testWidgets('does not show Message when viewing your own profile', (
-  tester,
-) async {
-  await openPopup(
     tester,
-    MockClient(
-      (_) async => http.Response('{"firstName":"Ada"}', 200),
-    ),
-    currentUserId: 'ada@myumanitoba.ca',
-  );
+  ) async {
+    await openPopup(
+      tester,
+      MockClient((_) async => http.Response('{"firstName":"Ada"}', 200)),
+      currentUserId: 'ada@myumanitoba.ca',
+    );
 
-  await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-  expect(find.text('Message'), findsNothing);
-});
-
-testWidgets('shows an error when messaging fails and allows retry', (
-  tester,
-) async {
-  var calls = 0;
-
-  final messagingClient = MockClient((request) async {
-    if (request.method == 'POST') {
-      calls++;
-
-      if (calls == 1) {
-        return http.Response('Server error', 500);
-      }
-
-      return http.Response(
-        '{"conversationId":"conversation-123"}',
-        201,
-      );
-    }
-
-    if (request.url.path.endsWith('/api/v1/conversations')) {
-      return http.Response(
-        jsonEncode({
-          'conversations': [
-            {
-              'conversationId': 'conversation-123',
-              'participant': {
-                'userId': 'ada@myumanitoba.ca',
-                'firstName': 'Ada',
-                'lastName': 'Lovelace',
-              },
-              'lastMessage': '',
-              'lastMessageAt': null,
-              'unreadCount': 0,
-            },
-          ],
-        }),
-        200,
-      );
-    }
-
-    if (request.url.path.endsWith('/messages')) {
-      return http.Response('{"messages":[]}', 200);
-    }
-
-    if (request.method == 'PATCH') {
-      return http.Response('{}', 200);
-    }
-
-    return http.Response('Not found', 404);
+    expect(find.text('Message'), findsNothing);
   });
 
-  await openPopup(
+  testWidgets('empty rating stars open a sheet that says no user rating', (
     tester,
-    MockClient(
-      (_) async => http.Response('{"firstName":"Ada"}', 200),
-    ),
-    messagingClient: messagingClient,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/profile')) {
+        return http.Response('{"firstName":"Ada"}', 200);
+      }
+      if (request.url.path.endsWith('/reviews')) {
+        return http.Response(
+          '{"averageRating":null,"reviewCount":0,"canReview":false,'
+          '"hasReviewed":false,"reviews":[]}',
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    await openPopup(tester, client);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('user-rating-stars')), findsOneWidget);
+    expect(find.byTooltip('Read anonymous reviews'), findsOneWidget);
+    expect(find.text('Leave a review'), findsNothing);
+
+    await tester.tap(find.byTooltip('Read anonymous reviews'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No user rating yet.'), findsOneWidget);
+    expect(find.text('No written comments yet.'), findsNothing);
+  });
+
+  testWidgets(
+    'rating stars open a no-comments sheet when comments are absent',
+    (tester) async {
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/profile')) {
+          return http.Response('{"firstName":"Ada"}', 200);
+        }
+        if (request.url.path.endsWith('/reviews')) {
+          return http.Response(
+            '{"averageRating":4.5,"reviewCount":2,"canReview":true,'
+            '"hasReviewed":false,"reviews":[]}',
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      await openPopup(tester, client);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('user-rating-stars')), findsOneWidget);
+      expect(find.text('Leave a review'), findsOneWidget);
+      expect(find.text('Update your review'), findsNothing);
+
+      await tester.tap(find.byTooltip('Read anonymous reviews'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No written comments yet.'), findsOneWidget);
+      expect(find.text('No user rating yet.'), findsNothing);
+    },
   );
 
-  await tester.pumpAndSettle();
+  testWidgets('shows the refreshed review after a successful 200 response', (
+    tester,
+  ) async {
+    var reviewGets = 0;
+    http.Request? submission;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/profile')) {
+        return http.Response('{"firstName":"Ada"}', 200);
+      }
+      if (request.url.path.endsWith('/reviews') && request.method == 'GET') {
+        reviewGets++;
+        return http.Response(
+          reviewGets == 1
+              ? '{"averageRating":null,"reviewCount":0,"canReview":true,'
+                    '"hasReviewed":false,"reviews":[]}'
+              : '{"averageRating":4.5,"reviewCount":2,"canReview":true,'
+                    '"hasReviewed":true,"currentUserRating":3,'
+                    '"currentUserComment":"Previously saved comment",'
+                    '"reviews":[]}',
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/reviews') && request.method == 'POST') {
+        submission = request;
+        return http.Response('', 200);
+      }
+      return http.Response('Not found', 404);
+    });
 
-  await tester.tap(find.text('Message'));
-  await tester.pumpAndSettle();
+    await openPopup(tester, client);
+    await tester.pumpAndSettle();
 
-  expect(
-    find.text('Could not open the chat. Try again.'),
-    findsOneWidget,
-  );
+    expect(find.byKey(const Key('user-rating-stars')), findsOneWidget);
+    await tester.tap(find.text('Leave a review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('4 stars'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
 
-  // Retry opening the conversation.
-  await tester.tap(find.text('Message'));
-  await tester.pumpAndSettle();
+    expect(submission, isNotNull);
+    expect(jsonDecode(submission!.body), {'rating': 4, 'comment': null});
+    expect(reviewGets, 2);
+    expect(
+      find.text('Could not save your review. Please try again.'),
+      findsNothing,
+    );
+    expect(find.text('Review saved successfully.'), findsOneWidget);
+    expect(find.text('Update your review'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(const Key('user-rating-stars'))).label,
+      '4.5 out of 5 stars, 2 reviews',
+    );
+    expect(find.byKey(const Key('user-rating-pill')), findsNothing);
+    expect(find.byKey(const Key('review-action')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Message')).dy -
+          tester.getBottomLeft(find.text('Update your review')).dy,
+      greaterThan(16),
+    );
 
-  expect(calls, 2);
-  expect(find.byType(ChatPage), findsOneWidget);
-});
+    await tester.tap(find.text('Update your review'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Previously saved comment',
+    );
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.byTooltip('3 stars')),
+      findsOneWidget,
+    );
+    expect(find.text('Save changes'), findsOneWidget);
+  });
+
+  testWidgets('review dialog is wider on desktop and fits a narrow screen', (
+    tester,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/profile')) {
+        return http.Response('{"firstName":"Ada"}', 200);
+      }
+      if (request.url.path.endsWith('/reviews')) {
+        return http.Response(
+          '{"averageRating":4.5,"reviewCount":2,"canReview":true,'
+          '"hasReviewed":true,"reviews":[]}',
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    await openPopup(tester, client);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update your review'));
+    await tester.pumpAndSettle();
+
+    final dialogMaterial = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(Material),
+    );
+    final desktopDialogWidth = tester.getSize(dialogMaterial.first).width;
+    expect(desktopDialogWidth, greaterThan(400));
+    expect(desktopDialogWidth, lessThanOrEqualTo(480));
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await openPopup(tester, client, size: const Size(400, 800));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update your review'));
+    await tester.pumpAndSettle();
+
+    final phoneDialogWidth = tester.getSize(dialogMaterial.first).width;
+    expect(phoneDialogWidth, lessThanOrEqualTo(360));
+    expect(phoneDialogWidth, greaterThan(250));
+  });
+
+  testWidgets('shows a generic error when review submission fails', (
+    tester,
+  ) async {
+    http.Request? submission;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/profile')) {
+        return http.Response('{"firstName":"Ada"}', 200);
+      }
+      if (request.url.path.endsWith('/reviews') && request.method == 'GET') {
+        return http.Response(
+          '{"averageRating":null,"reviewCount":0,"canReview":true,'
+          '"hasReviewed":false,"reviews":[]}',
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/reviews') && request.method == 'POST') {
+        submission = request;
+        return http.Response(
+          '{"timestamp":"2026-11-29T00:49:25.071Z","status":404,'
+          '"error":"Not Found","path":"/api/v1/users/ada%40myumanitoba.ca/reviews"}',
+          404,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    await openPopup(tester, client);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Leave a review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('1 star'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+
+    expect(submission, isNotNull);
+    expect(jsonDecode(submission!.body), {'rating': 1, 'comment': null});
+    expect(
+      find.text('Could not save your review. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Review submission failed'), findsNothing);
+  });
+
+  testWidgets('shows an error when messaging fails and allows retry', (
+    tester,
+  ) async {
+    var calls = 0;
+
+    final messagingClient = MockClient((request) async {
+      if (request.method == 'POST') {
+        calls++;
+
+        if (calls == 1) {
+          return http.Response('Server error', 500);
+        }
+
+        return http.Response('{"conversationId":"conversation-123"}', 201);
+      }
+
+      if (request.url.path.endsWith('/api/v1/conversations')) {
+        return http.Response(
+          jsonEncode({
+            'conversations': [
+              {
+                'conversationId': 'conversation-123',
+                'participant': {
+                  'userId': 'ada@myumanitoba.ca',
+                  'firstName': 'Ada',
+                  'lastName': 'Lovelace',
+                },
+                'lastMessage': '',
+                'lastMessageAt': null,
+                'unreadCount': 0,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+
+      if (request.url.path.endsWith('/messages')) {
+        return http.Response('{"messages":[]}', 200);
+      }
+
+      if (request.method == 'PATCH') {
+        return http.Response('{}', 200);
+      }
+
+      return http.Response('Not found', 404);
+    });
+
+    await openPopup(
+      tester,
+      MockClient((_) async => http.Response('{"firstName":"Ada"}', 200)),
+      messagingClient: messagingClient,
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Message'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not open the chat. Try again.'), findsOneWidget);
+
+    // Retry opening the conversation.
+    await tester.tap(find.text('Message'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 2);
+    expect(find.byType(ChatPage), findsOneWidget);
+  });
 }

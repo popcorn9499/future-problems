@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:gobison/core/models/user.dart';
 import 'package:gobison/core/models/user_profile.dart';
 import 'package:gobison/features/profile/presentation/display_profile_page.dart';
 import 'package:gobison/core/widgets/user_avatar.dart';
+import 'package:gobison/features/profile/profile_service.dart';
 
 void main() {
   final user = User(
@@ -28,6 +31,7 @@ void main() {
     UserProfile? testProfile,
     String currentUserId = '123',
     VoidCallback? onEdit,
+    http.Client? profileClient,
   }) {
     return MaterialApp(
       home: DisplayProfilePage(
@@ -35,6 +39,17 @@ void main() {
         profile: testProfile ?? profile,
         currentUserId: currentUserId,
         onEdit: onEdit,
+        profileService: ProfileService(
+          client:
+              profileClient ??
+              MockClient(
+                (_) async => http.Response(
+                  '{"averageRating":null,"reviewCount":0,"canReview":false,'
+                  '"hasReviewed":false,"reviews":[]}',
+                  200,
+                ),
+              ),
+        ),
       ),
     );
   }
@@ -44,11 +59,17 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
 
       expect(find.text('Profile'), findsOneWidget);
       expect(find.text('Rebekah Soneye'), findsOneWidget);
       expect(find.text('About Me'), findsOneWidget);
       expect(find.text('I enjoy building software.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Age'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Age'), findsOneWidget);
       expect(find.text('22'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -67,6 +88,55 @@ void main() {
 
       expect(find.text('Edit Profile'), findsOneWidget);
       expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    });
+
+    testWidgets('shows own rating stars before Edit Profile', (
+      WidgetTester tester,
+    ) async {
+      late http.Request reviewsRequest;
+      final client = MockClient((request) async {
+        reviewsRequest = request;
+        return http.Response(
+          '{"averageRating":4.5,"reviewCount":2,"canReview":false,'
+          '"hasReviewed":false,"reviews":[{"rating":5,"comment":"Great ride",'
+          '"createdAt":"2026-01-01T00:00:00Z"}]}',
+          200,
+        );
+      });
+
+      await tester.pumpWidget(createTestWidget(profileClient: client));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('user-rating-stars')), findsOneWidget);
+      expect(
+        reviewsRequest.url.path,
+        '/api/v1/users/rebekah123%40myumanitoba.ca/reviews',
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('user-rating-stars'))).dy,
+        lessThan(tester.getTopLeft(find.text('Edit Profile')).dy),
+      );
+
+      await tester.tap(find.byTooltip('Read anonymous reviews'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Great ride'), findsOneWidget);
+      expect(find.text('All reviews are anonymous.'), findsOneWidget);
+    });
+
+    testWidgets('shows clickable empty rating stars for own profile', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('user-rating-stars')), findsOneWidget);
+      expect(find.text('No user rating'), findsNothing);
+
+      await tester.tap(find.byTooltip('Read anonymous reviews'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No user rating yet.'), findsOneWidget);
     });
 
     testWidgets('calls onEdit when Edit Profile is tapped', (
