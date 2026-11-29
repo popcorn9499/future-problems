@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/widgets/invalid_address_dialog.dart';
+import '../../../core/widgets/pickup_map_picker.dart';
 import '../../../core/widgets/ride_location_privacy_note.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ride_form_widgets.dart';
@@ -25,6 +27,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
 
   final _cityController = TextEditingController();
   final _streetAddressController = TextEditingController();
+  LatLng? _pickupPoint;
   final _descriptionController = TextEditingController();
   final List<String> _selectedDays = [];
   String _rideType = 'arriving';
@@ -109,6 +112,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
       rideType: _rideType,
       city: _cityController.text.trim(),
       streetAddress: _streetAddressController.text.trim(),
+      location: _pickupPoint,
       arrivalTime: formatTime(_arrivalTime),
       departureTime: formatTime(_departureTime),
       daysOfWeek: _selectedDays,
@@ -136,6 +140,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
     setState(() {
       _cityController.clear();
       _streetAddressController.clear();
+      _pickupPoint = null;
       _descriptionController.clear();
 
       _arrivalTime = null;
@@ -202,12 +207,32 @@ class _RideRequestPageState extends State<RideRequestPage> {
                               icon: Icons.location_city_outlined,
                             ),
                             second: RideTextField(
-                              label: 'Street Address',
-                              hint: 'Enter your address',
+                              label: _pickupPoint == null ? 'Street Address' : 'Pickup label',
+                              hint: _pickupPoint == null ? 'Enter your address' : 'Pinned pickup',
+                              includesAsterisk: _pickupPoint == null,
                               controller: _streetAddressController,
                               icon: Icons.location_on_outlined,
+                              suffixIcon: PickupMapButton(
+                                point: _pickupPoint,
+                                onChanged: _rideRequestController.isLoading
+                                    ? null
+                                    : (point) => setState(() => _pickupPoint = point),
+                              ),
                             ),
                           ),
+                          if (_pickupPoint != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(
+                                onPressed: _rideRequestController.isLoading
+                                    ? null
+                                    : () => setState(() {
+                                        _streetAddressController.clear();
+                                        _pickupPoint = null;
+                                      }),
+                                child: const Text('Use street address'),
+                              ),
+                            ),
 
                           const SizedBox(height: 4),
                           const RideLocationPrivacyNote(),
