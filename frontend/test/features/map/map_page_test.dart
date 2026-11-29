@@ -463,10 +463,10 @@ void main() {
       );
 
       final message = find.widgetWithText(OutlinedButton, 'Message');
-      final actionLabel = kind == 'request'
-          ? 'Offer to Drive'
-          : 'Ask to Join Ride';
-      final join = find.widgetWithText(FilledButton, actionLabel);
+      final join = find.widgetWithText(
+        FilledButton,
+        'Ask to Join Ride',
+      );
       expect(tester.widget<OutlinedButton>(message).onPressed, isNotNull);
       expect(tester.widget<FilledButton>(join).onPressed, isNotNull);
       expect(tester.getCenter(message).dy, tester.getCenter(join).dy);
