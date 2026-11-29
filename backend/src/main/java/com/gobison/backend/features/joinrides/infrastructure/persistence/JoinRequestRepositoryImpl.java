@@ -196,4 +196,35 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
                 .map(JoinRequestEntity::toDomain)
                 .toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<JoinRequest> findPendingByPostingOwnerEmail(String ownerEmail) {
+        return entityManager.createQuery("""
+                SELECT jr
+                FROM JoinRequestEntity jr
+                WHERE jr.status = 'PENDING'
+                AND (
+                    EXISTS (
+                        SELECT o
+                        FROM RideOfferEntity o
+                        WHERE o.id = jr.offerId
+                            AND o.userEmail = :ownerEmail
+                    )
+                    OR EXISTS (
+                        SELECT r
+                        FROM RideRequestEntity r
+                        WHERE r.id = jr.requestId
+                            AND r.userEmail = :ownerEmail
+                    )
+                )
+                ORDER BY jr.createdAt
+                """, JoinRequestEntity.class)
+                .setParameter("ownerEmail", ownerEmail)
+                .getResultList()
+                .stream()
+                .map(JoinRequestEntity::toDomain)
+                .toList();
+    }
+
 }

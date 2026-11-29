@@ -1,5 +1,7 @@
+
 package com.gobison.backend.features.joinrides.presentation;
 
+import com.gobison.backend.features.joinrides.application.RetrieveJoinRequestsService;
 import com.gobison.backend.features.joinrides.application.ReviewJoinRequestService;
 import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
@@ -13,12 +15,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +40,9 @@ class JoinRequestControllerTest {
     @Mock
     private ReviewJoinRequestService reviewJoinRequestService;
 
+    @Mock
+    private RetrieveJoinRequestsService retrieveJoinRequestsService;
+
     private MockMvc mvc;
 
     @BeforeEach
@@ -43,7 +50,8 @@ class JoinRequestControllerTest {
         JoinRequestController controller =
                 new JoinRequestController(
                         submitJoinRequestService,
-                        reviewJoinRequestService
+                        reviewJoinRequestService,
+                        retrieveJoinRequestsService
                 );
 
         mvc = MockMvcBuilders.standaloneSetup(controller)
@@ -113,5 +121,34 @@ class JoinRequestControllerTest {
         verify(submitJoinRequestService).submitForRequest(EMAIL, REQUEST_ID);
         verify(submitJoinRequestService, never())
                 .submitForOffer(anyString(), any());
+    }
+
+    @Test
+    void retrievingPendingRequestsReturnsOwnersPendingRequests() throws Exception {
+        Instant createdAt = Instant.parse("2026-11-28T14:00:00Z");
+
+        when(retrieveJoinRequestsService.retrievePendingForOwner(EMAIL))
+                .thenReturn(List.of(new JoinRequest(
+                        12L,
+                        OFFER_ID,
+                        null,
+                        "applicant@myumanitoba.ca",
+                        "PASSENGER",
+                        "PENDING",
+                        createdAt)));
+
+        mvc.perform(get("/api/v1/rides/join-requests/pending")
+                        .principal(new UsernamePasswordAuthenticationToken(
+                                EMAIL, "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].joinId").value(12))
+                .andExpect(jsonPath("$[0].offerId").value(OFFER_ID.toString()))
+                .andExpect(jsonPath("$[0].userEmail")
+                        .value("applicant@myumanitoba.ca"))
+                .andExpect(jsonPath("$[0].role").value("PASSENGER"))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].createdAt").value(createdAt.toString()));
+
+        verify(retrieveJoinRequestsService).retrievePendingForOwner(EMAIL);
     }
 }

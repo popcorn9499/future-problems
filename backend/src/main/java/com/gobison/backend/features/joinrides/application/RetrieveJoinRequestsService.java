@@ -79,4 +79,13 @@ public class RetrieveJoinRequestsService {
 
         return user;
     }
+
+    @Transactional(readOnly = true)
+    public List<JoinRequest> retrievePendingForOwner(String email) {
+        var user = getVerifiedUser(email);
+
+        return joinRequestRepository.findPendingByPostingOwnerEmail(
+                user.getEmail()
+        );
+    }
 }

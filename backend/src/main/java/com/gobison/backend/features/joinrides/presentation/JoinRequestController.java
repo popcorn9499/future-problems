@@ -1,17 +1,14 @@
-
 package com.gobison.backend.features.joinrides.presentation;
 
+import com.gobison.backend.features.joinrides.application.RetrieveJoinRequestsService;
 import com.gobison.backend.features.joinrides.application.ReviewJoinRequestService;
 import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
 import com.gobison.backend.features.joinrides.presentation.dto.JoinRequestResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -20,12 +17,15 @@ public class JoinRequestController {
 
     private final SubmitJoinRequestService submitJoinRequestService;
     private final ReviewJoinRequestService reviewJoinRequestService;
+    private final RetrieveJoinRequestsService retrieveJoinRequestsService;
 
     public JoinRequestController(
             SubmitJoinRequestService submitJoinRequestService,
-            ReviewJoinRequestService reviewJoinRequestService) {
+            ReviewJoinRequestService reviewJoinRequestService,
+            RetrieveJoinRequestsService retrieveJoinRequestsService) {
         this.submitJoinRequestService = submitJoinRequestService;
         this.reviewJoinRequestService = reviewJoinRequestService;
+        this.retrieveJoinRequestsService = retrieveJoinRequestsService;
     }
 
     @PostMapping("/offers/{offerId}/join-offers")
@@ -54,6 +54,17 @@ public class JoinRequestController {
                         requestId
                 )
         );
+    }
+
+    @GetMapping("/join-requests/pending")
+    public List<JoinRequestResponse> retrievePending(
+            Authentication authentication) {
+
+        return retrieveJoinRequestsService
+                .retrievePendingForOwner(authentication.getName())
+                .stream()
+                .map(JoinRequestResponse::from)
+                .toList();
     }
 
     @PostMapping("/join-requests/{joinId}/accept")
