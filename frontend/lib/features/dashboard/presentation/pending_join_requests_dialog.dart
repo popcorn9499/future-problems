@@ -162,7 +162,7 @@ class _PendingJoinRequestsDialogState
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        request.userEmail,
+                                        request.displayName,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                         ),

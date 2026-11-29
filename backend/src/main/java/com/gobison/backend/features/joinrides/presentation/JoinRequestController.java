@@ -58,14 +58,21 @@ public class JoinRequestController {
 
     @GetMapping("/join-requests/pending")
     public List<JoinRequestResponse> retrievePending(
-            Authentication authentication) {
+                Authentication authentication) {
 
-        return retrieveJoinRequestsService
-                .retrievePendingForOwner(authentication.getName())
-                .stream()
-                .map(JoinRequestResponse::from)
+        var requests = retrieveJoinRequestsService
+                .retrievePendingForOwner(authentication.getName());
+
+        var applicants = retrieveJoinRequestsService
+                .retrieveApplicants(requests);
+
+        return requests.stream()
+                .map(request -> JoinRequestResponse.from(
+                        request,
+                        applicants.get(request.getUserEmail())
+                ))
                 .toList();
-    }
+        }
 
     @PostMapping("/join-requests/{joinId}/accept")
     public JoinRequestResponse accept(

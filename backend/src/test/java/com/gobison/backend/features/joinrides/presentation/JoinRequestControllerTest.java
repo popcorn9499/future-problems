@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -124,18 +125,34 @@ class JoinRequestControllerTest {
     }
 
     @Test
-    void retrievingPendingRequestsReturnsOwnersPendingRequests() throws Exception {
+        void retrievingPendingRequestsReturnsOwnersPendingRequests() throws Exception {
         Instant createdAt = Instant.parse("2026-11-28T14:00:00Z");
+        String applicantEmail = "applicant@myumanitoba.ca";
+
+        JoinRequest request = new JoinRequest(
+                12L,
+                OFFER_ID,
+                null,
+                applicantEmail,
+                "PASSENGER",
+                "PENDING",
+                createdAt
+        );
 
         when(retrieveJoinRequestsService.retrievePendingForOwner(EMAIL))
-                .thenReturn(List.of(new JoinRequest(
-                        12L,
-                        OFFER_ID,
-                        null,
-                        "applicant@myumanitoba.ca",
-                        "PASSENGER",
-                        "PENDING",
-                        createdAt)));
+                .thenReturn(List.of(request));
+
+        when(retrieveJoinRequestsService.retrieveApplicants(anyList()))
+                .thenReturn(java.util.Map.of(
+                        applicantEmail,
+                        new com.gobison.backend.features.user.domain.model.User(
+                                applicantEmail,
+                                "password",
+                                "Alex",
+                                "Smith",
+                                true
+                        )
+                ));
 
         mvc.perform(get("/api/v1/rides/join-requests/pending")
                         .principal(new UsernamePasswordAuthenticationToken(
@@ -143,12 +160,14 @@ class JoinRequestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].joinId").value(12))
                 .andExpect(jsonPath("$[0].offerId").value(OFFER_ID.toString()))
-                .andExpect(jsonPath("$[0].userEmail")
-                        .value("applicant@myumanitoba.ca"))
+                .andExpect(jsonPath("$[0].userEmail").value(applicantEmail))
+                .andExpect(jsonPath("$[0].firstName").value("Alex"))
+                .andExpect(jsonPath("$[0].lastName").value("Smith"))
                 .andExpect(jsonPath("$[0].role").value("PASSENGER"))
                 .andExpect(jsonPath("$[0].status").value("PENDING"))
                 .andExpect(jsonPath("$[0].createdAt").value(createdAt.toString()));
 
         verify(retrieveJoinRequestsService).retrievePendingForOwner(EMAIL);
-    }
+        verify(retrieveJoinRequestsService).retrieveApplicants(anyList());
+        }
 }

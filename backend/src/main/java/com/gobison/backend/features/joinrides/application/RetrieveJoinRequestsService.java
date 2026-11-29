@@ -6,6 +6,7 @@ import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepos
 import com.gobison.backend.features.rides.domain.repository.RideOfferRepository;
 import com.gobison.backend.features.rides.domain.repository.RideRequestRepository;
 import com.gobison.backend.features.user.domain.repository.UserRepository;
+import com.gobison.backend.features.user.domain.model.User;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 @Service
 public class RetrieveJoinRequestsService {
@@ -87,5 +89,19 @@ public class RetrieveJoinRequestsService {
         return joinRequestRepository.findPendingByPostingOwnerEmail(
                 user.getEmail()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, User> retrieveApplicants(List<JoinRequest> requests) {
+        var emails = requests.stream()
+                .map(JoinRequest::getUserEmail)
+                .distinct()
+                .toList();
+
+        if (emails.isEmpty()) {
+            return Map.of();
+        }
+
+        return userRepository.findAllByEmail(emails);
     }
 }
