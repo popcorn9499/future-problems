@@ -141,4 +141,139 @@ void main() {
       await service.submitForOffer('offer/123');
     });
   });
+
+   test('fetches the owner\'s pending requests', () async {
+      final service = JoinRequestService(
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(
+            request.url,
+            Uri.parse('${ApiConfig.baseUrl}/api/v1/rides/join-requests/pending'),
+          );
+          return http.Response(
+            jsonEncode([
+              {
+                'joinId': 7,
+                'offerId': 'offer-1',
+                'requestId': null,
+                'userEmail': 'sam@myumanitoba.ca',
+                'role': 'PASSENGER',
+                'status': 'PENDING',
+                'createdAt': '2026-11-28T12:00:00Z',
+              },
+              {
+                'joinId': 8,
+                'offerId': null,
+                'requestId': 'request-1',
+                'userEmail': 'dana@myumanitoba.ca',
+                'role': 'DRIVER',
+                'status': 'PENDING',
+                'createdAt': '2026-11-28T13:00:00Z',
+              },
+            ]),
+            200,
+          );
+        }),
+      );
+ 
+      final result = await service.fetchPendingForOwner();
+ 
+      expect(result.map((r) => r.joinId), [7, 8]);
+      expect(result.first.offerId, 'offer-1');
+      expect(result.first.requestId, isNull);
+      expect(result.first.userEmail, 'sam@myumanitoba.ca');
+      expect(result.last.requestId, 'request-1');
+      expect(result.last.role, 'DRIVER');
+      expect(result.last.createdAt, DateTime.utc(2026, 11, 28, 13));
+    });
+ 
+    test('returns an empty list when nobody has asked', () async {
+      final service = JoinRequestService(
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
+ 
+      expect(await service.fetchPendingForOwner(), isEmpty);
+    });
+ 
+    test('fetching pending requests throws with the backend code on failure',
+        () async {
+      final service = JoinRequestService(
+        client: MockClient((_) async => http.Response('', 401)),
+      );
+ 
+      await expectLater(
+        service.fetchPendingForOwner(),
+        throwsA(
+          isA<JoinRequestException>()
+              .having((e) => e.statusCode, 'statusCode', 401),
+        ),
+      );
+    });
+ 
+    for (final action in ['accept', 'reject']) {
+      test('$action posts to the $action endpoint for that join id', () async {
+        late http.Request sent;
+        final service = JoinRequestService(
+          client: MockClient((request) async {
+            sent = request;
+            return http.Response('{"joinId":5,"status":"ACCEPTED"}', 200);
+          }),
+        );
+ 
+        if (action == 'accept') {
+          await service.accept(5);
+        } else {
+          await service.reject(5);
+        }
+ 
+        expect(sent.method, 'POST');
+        expect(
+          sent.url,
+          Uri.parse('${ApiConfig.baseUrl}/api/v1/rides/join-requests/5/$action'),
+        );
+      });
+ 
+      test('$action surfaces the reason code from a 409', () async {
+        final service = JoinRequestService(
+          client: MockClient(
+            (_) async => http.Response('{"code":"POSTING_FULL"}', 409),
+          ),
+        );
+ 
+        final call = action == 'accept' ? service.accept(5) : service.reject(5);
+ 
+        await expectLater(
+          call,
+          throwsA(
+            isA<JoinRequestException>()
+                .having((e) => e.statusCode, 'statusCode', 409)
+                .having((e) => e.code, 'code', 'POSTING_FULL'),
+          ),
+        );
+      });
+    }
+ 
+    test('accept also treats a 204 as success', () async {
+      final service = JoinRequestService(
+        client: MockClient((_) async => http.Response('', 204)),
+      );
+ 
+      await service.accept(5); // completes without throwing
+    });
+ 
+    test('accept with a non-JSON error body still throws, with no code',
+        () async {
+      final service = JoinRequestService(
+        client: MockClient((_) async => http.Response('Bad gateway', 502)),
+      );
+ 
+      await expectLater(
+        service.accept(5),
+        throwsA(
+          isA<JoinRequestException>()
+              .having((e) => e.statusCode, 'statusCode', 502)
+              .having((e) => e.code, 'code', isNull),
+        ),
+      );
+    });
 }

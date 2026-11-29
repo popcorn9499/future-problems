@@ -12,6 +12,8 @@ import 'package:gobison/features/ride_request/ride_request_service.dart';
 import 'package:gobison/features/ride_offer/ride_offer_service.dart';
 import 'package:gobison/features/dashboard/dashboard_service.dart';
 import 'package:gobison/features/dashboard/presentation/dashboard_page.dart';
+import 'package:gobison/features/join_rides/join_request_service.dart';
+import 'fake_join_request_service.dart';
 
 const _currentUser = User(
   id: 'jankek@myumanitoba.ca',
@@ -122,12 +124,13 @@ http.Response _ok(List<Map<String, dynamic>> body) =>
 
 Future<void> _pumpPage(
   WidgetTester tester,
-  MockClient client,
-) async {
+  MockClient client, {
+  JoinRequestService? joinRequestService,
+}) async {
   tester.view.physicalSize = const Size(1000, 2400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-
+ 
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -135,9 +138,8 @@ Future<void> _pumpPage(
           user: _currentUser,
           rideRequestService: RideRequestService(client: client),
           rideOfferService: RideOfferService(client: client),
-          dashboardService: DashboardService(
-            client: client,
-          ),
+          dashboardService: DashboardService(client: client),
+          joinRequestService: joinRequestService,
         ),
       ),
     ),
@@ -1009,6 +1011,83 @@ void main() {
 
       expect(find.text('Nothing here yet'), findsOneWidget);
       expect(find.byType(ChoiceChip), findsNothing);
+    });
+  });
+
+  group('join requests', () {
+    Map<String, dynamic> ownOffer({required bool mine}) => {
+          ..._agreement(
+            id: null,
+            listingId: 'my-offer',
+            createdByCurrentUser: mine,
+            drivers: [_member('jankek@myumanitoba.ca', 'Kamryn', 'Janke')],
+            passengers: [],
+          ),
+          'listingType': 'OFFER',
+        };
+ 
+    Future<FakeJoinRequestService> pumpWithPending(
+      WidgetTester tester, {
+      required bool mine,
+      bool hasPending = true,
+    }) async {
+      final joins = FakeJoinRequestService()
+        ..onFetchPending = () async => hasPending
+            ? [
+                pendingRequest(
+                  joinId: 1,
+                  offerId: 'my-offer',
+                  userEmail: 'sam@myumanitoba.ca',
+                ),
+              ]
+            : [];
+      await _pumpPage(
+        tester,
+        MockClient((_) async => _ok([ownOffer(mine: mine)])),
+        joinRequestService: joins,
+      );
+      await tester.pumpAndSettle();
+      return joins;
+    }
+ 
+    testWidgets('an owner sees how many people have asked to join',
+        (tester) async {
+      await pumpWithPending(tester, mine: true);
+ 
+      expect(find.text('View join requests (1)'), findsOneWidget);
+    });
+ 
+    testWidgets('the button opens the dialog with those requests',
+        (tester) async {
+      await pumpWithPending(tester, mine: true);
+ 
+      final button = find.text('View join requests (1)');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+ 
+      expect(find.text('Pending join requests'), findsOneWidget);
+      expect(find.text('sam@myumanitoba.ca'), findsOneWidget);
+    });
+ 
+    testWidgets('no button when nobody has asked', (tester) async {
+      await pumpWithPending(tester, mine: true, hasPending: false);
+ 
+      expect(find.textContaining('View join requests'), findsNothing);
+    });
+ 
+    testWidgets('no button on a posting the user did not create',
+        (tester) async {
+      await pumpWithPending(tester, mine: false);
+ 
+      expect(find.textContaining('View join requests'), findsNothing);
+    });
+ 
+    testWidgets('loads the pending requests when the page opens',
+        (tester) async {
+      final joins = await pumpWithPending(tester, mine: true);
+ 
+      expect(joins.fetchCount, 1);
     });
   });
 }

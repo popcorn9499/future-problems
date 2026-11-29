@@ -15,6 +15,8 @@ import '../../profile/profile_service.dart';
 import '../dashboard_controller.dart';
 import '../dashboard_service.dart';
 import 'pending_join_requests_dialog.dart';
+import '../../join_rides/join_request_service.dart';
+
 
 
 const List<(String, String)> _weekdays = [
@@ -39,6 +41,8 @@ class DashboardPage extends StatefulWidget {
     this.rideRequestService,
     this.rideOfferService,
     this.profileService,
+    this.joinRequestService,
+
 
   });
 
@@ -47,6 +51,7 @@ class DashboardPage extends StatefulWidget {
   final RideRequestService? rideRequestService;
   final RideOfferService? rideOfferService;
   final ProfileService? profileService;
+  final JoinRequestService? joinRequestService;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -69,7 +74,7 @@ class _DashboardPageState extends State<DashboardPage> {
     super.initState();
 
     _dashboardService = widget.dashboardService ?? DashboardService();
-    _dashboardController = DashboardController(_dashboardService);
+    _dashboardController = DashboardController(_dashboardService, joinRequestService: widget.joinRequestService,);
     _dashboardController.loadAgreements();
     _dashboardController.loadPendingJoinRequests();
     TabRefresh.dashboard.addListener(_reloadAgreements);

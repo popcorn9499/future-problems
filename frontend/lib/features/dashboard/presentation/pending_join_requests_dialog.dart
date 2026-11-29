@@ -97,15 +97,29 @@ class _PendingJoinRequestsDialogState
               );
             }
 
-            if (requests.isEmpty) {
-              return const SizedBox(
-                height: 120,
-                child: Center(
-                  child: Text(
-                    'There are no pending join requests for this ride.',
-                    textAlign: TextAlign.center,
+                        if (requests.isEmpty) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_actionError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        _actionError!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                  const SizedBox(
+                    height: 120,
+                    child: Center(
+                      child: Text(
+                        'There are no pending join requests for this ride.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               );
             }
 

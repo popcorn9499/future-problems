@@ -9,6 +9,8 @@ import 'package:http/testing.dart';
 import 'package:gobison/core/models/ride_agreement.dart';
 import 'package:gobison/features/dashboard/dashboard_controller.dart';
 import 'package:gobison/features/dashboard/dashboard_service.dart';
+import 'package:gobison/features/join_rides/join_request_service.dart';
+import 'fake_join_request_service.dart';
 
 class FakeDashboardService extends DashboardService {
   FakeDashboardService()
@@ -713,4 +715,151 @@ void main() {
       expect(controller.agreements, hasLength(3));
     });
   });
+
+group('DashboardController join requests', () {
+    late FakeDashboardService dashboard;
+    late FakeJoinRequestService joins;
+    late DashboardController controller;
+    var agreementLoads = 0;
+ 
+    RideAgreement listing(String listingId, String type, {String? roundTripId}) {
+      return RideAgreement.fromJson({
+        ...agreementJson(id: null, listingId: listingId, roundTripId: roundTripId),
+        'listingType': type,
+      });
+    }
+ 
+    List<int> idsFor(List<RideAgreement> rides) =>
+        controller.getPendingRequestsFor(rides).map((r) => r.joinId).toList();
+ 
+    setUp(() {
+      agreementLoads = 0;
+      dashboard = FakeDashboardService()
+        ..onFetchAgreements = () async {
+          agreementLoads++;
+          return [];
+        };
+      joins = FakeJoinRequestService();
+      controller = DashboardController(dashboard, joinRequestService: joins);
+    });
+ 
+    tearDown(() => controller.dispose());
+ 
+    // ---- matching requests to postings ----
+ 
+    test('matches a join request to its offer by listing id', () {
+      controller.pendingJoinRequests = [
+        pendingRequest(joinId: 1, offerId: 'offer-1'),
+        pendingRequest(joinId: 2, offerId: 'someone-elses-offer'),
+      ];
+ 
+      expect(idsFor([listing('offer-1', 'OFFER')]), [1]);
+    });
+ 
+    test('matches a join request to its ride request by listing id', () {
+      controller.pendingJoinRequests = [
+        pendingRequest(joinId: 3, requestId: 'request-1', role: 'DRIVER'),
+        pendingRequest(joinId: 4, offerId: 'offer-1'),
+      ];
+ 
+      expect(idsFor([listing('request-1', 'REQUEST')]), [3]);
+    });
+ 
+    test('an offer id never matches a ride request that has the same id', () {
+      controller.pendingJoinRequests = [
+        pendingRequest(joinId: 1, offerId: 'same-id'),
+      ];
+ 
+      expect(idsFor([listing('same-id', 'REQUEST')]), isEmpty);
+    });
+ 
+    test('a request for either leg of a round trip belongs to the group', () {
+      final arrival = listing('arrival-leg', 'OFFER', roundTripId: 'trip');
+      final departure = listing('departure-leg', 'OFFER', roundTripId: 'trip');
+      controller.pendingJoinRequests = [
+        pendingRequest(joinId: 1, offerId: 'departure-leg'),
+        pendingRequest(joinId: 2, offerId: 'arrival-leg'),
+      ];
+ 
+      expect(idsFor([arrival, departure]), [1, 2]);
+      expect(idsFor([arrival]), [2]);
+    });
+ 
+    test('tickets without a listing type match nothing', () {
+      controller.pendingJoinRequests = [
+        pendingRequest(joinId: 1, offerId: 'offer-1'),
+      ];
+ 
+      final noType = RideAgreement.fromJson(agreementJson(listingId: 'offer-1'));
+ 
+      expect(idsFor([noType]), isEmpty);
+    });
+ 
+    // ---- loading ----
+ 
+    test('loadPendingJoinRequests stores the list and notifies', () async {
+      joins.onFetchPending = () async => [pendingRequest(joinId: 9, offerId: 'o')];
+      final loading = <bool>[];
+      controller.addListener(() => loading.add(controller.isLoadingPendingJoinRequests));
+ 
+      await controller.loadPendingJoinRequests();
+ 
+      expect(controller.pendingJoinRequests.map((r) => r.joinId), [9]);
+      expect(controller.pendingJoinRequestsError, isNull);
+      expect(loading, [true, false]);
+    });
+ 
+    test('a failed load records the error and keeps the earlier list', () async {
+      controller.pendingJoinRequests = [pendingRequest(joinId: 1, offerId: 'o')];
+      joins.onFetchPending = () async => throw JoinRequestException(500, 'boom');
+ 
+      await controller.loadPendingJoinRequests();
+ 
+      expect(controller.pendingJoinRequestsError, isNotNull);
+      expect(controller.pendingJoinRequests, hasLength(1));
+      expect(controller.isLoadingPendingJoinRequests, isFalse);
+    });
+ 
+    // ---- accept and reject ----
+ 
+    test('accepting sends the id, then reloads requests and agreements', () async {
+      await controller.acceptJoinRequest(5);
+ 
+      expect(joins.accepted, [5]);
+      expect(joins.fetchCount, 1);
+      expect(agreementLoads, 1);
+    });
+ 
+    test('rejecting sends the id, then reloads requests and agreements', () async {
+      await controller.rejectJoinRequest(6);
+ 
+      expect(joins.rejected, [6]);
+      expect(joins.fetchCount, 1);
+      expect(agreementLoads, 1);
+    });
+ 
+    test('a failed accept is rethrown and nothing is reloaded', () async {
+      joins.onAccept = (_) async =>
+          throw JoinRequestException(409, '{"code":"POSTING_FULL"}', code: 'POSTING_FULL');
+ 
+      await expectLater(
+        controller.acceptJoinRequest(5),
+        throwsA(isA<JoinRequestException>().having((e) => e.code, 'code', 'POSTING_FULL')),
+      );
+ 
+      expect(joins.fetchCount, 0);
+      expect(agreementLoads, 0);
+    });
+ 
+    test('a failed reject is rethrown and nothing is reloaded', () async {
+      joins.onReject = (_) async => throw JoinRequestException(500, 'boom');
+ 
+      await expectLater(controller.rejectJoinRequest(6), throwsA(isA<JoinRequestException>()));
+ 
+      expect(joins.fetchCount, 0);
+      expect(agreementLoads, 0);
+    });
+  });
+ 
+
 }
