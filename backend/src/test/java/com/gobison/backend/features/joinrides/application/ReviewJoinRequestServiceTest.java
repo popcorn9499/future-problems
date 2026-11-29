@@ -19,6 +19,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.time.LocalTime;
+import java.util.List;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,6 +40,8 @@ class ReviewJoinRequestServiceTest {
 
     private static final UUID OFFER_ID = UUID.randomUUID();
     private static final UUID REQUEST_ID = UUID.randomUUID();
+    private static final UUID ROUND_TRIP_ID = UUID.randomUUID();
+    private static final UUID ARRIVAL_LEG_ID = UUID.randomUUID();
 
     @Mock
     private JoinRequestRepository joinRequestRepository;
@@ -235,6 +240,164 @@ class ReviewJoinRequestServiceTest {
                 .updateStatus(anyLong(), anyString());
     }
 
+        // ---- seat limit ----
+ 
+    @Test
+    void acceptFailsWithPostingFullWhenAllSeatsAreTaken() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(offerWithSeats(2)));
+        when(rideAgreementRepository.findIdByOfferId(OFFER_ID))
+                .thenReturn(Optional.of(AGREEMENT_ID));
+        when(rideAgreementRepository.countMembers(AGREEMENT_ID, "PASSENGER"))
+                .thenReturn(2);
+ 
+        JoinRequestException exception = assertThrows(
+                JoinRequestException.class,
+                () -> service.accept(JOIN_ID, OWNER_EMAIL)
+        );
+ 
+        assertEquals(JoinRequestException.Reason.POSTING_FULL, exception.getReason());
+        verify(rideAgreementRepository, never())
+                .addMember(anyLong(), anyString(), anyString());
+        verify(joinRequestRepository, never())
+                .updateStatus(anyLong(), anyString());
+    }
+ 
+    @Test
+    void acceptingTheLastSeatMarksTheOfferFull() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(offerWithSeats(2)));
+        when(rideAgreementRepository.findIdByOfferId(OFFER_ID))
+                .thenReturn(Optional.of(AGREEMENT_ID));
+        // one passenger before this accept, two after it
+        when(rideAgreementRepository.countMembers(AGREEMENT_ID, "PASSENGER"))
+                .thenReturn(1, 2);
+        when(joinRequestRepository.updateStatus(JOIN_ID, "ACCEPTED"))
+                .thenReturn(Optional.of(offerJoinRequest("ACCEPTED")));
+ 
+        service.accept(JOIN_ID, OWNER_EMAIL);
+ 
+        verify(rideAgreementRepository).addMember(AGREEMENT_ID, JOINER_EMAIL, "PASSENGER");
+        verify(rideAgreementRepository).markOfferFull(OFFER_ID);
+    }
+ 
+    @Test
+    void acceptingDoesNotMarkTheOfferFullWhileSeatsRemain() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(openOffer())); // 3 seats
+        when(rideAgreementRepository.findIdByOfferId(OFFER_ID))
+                .thenReturn(Optional.of(AGREEMENT_ID));
+        when(rideAgreementRepository.countMembers(AGREEMENT_ID, "PASSENGER"))
+                .thenReturn(0, 1);
+        when(joinRequestRepository.updateStatus(JOIN_ID, "ACCEPTED"))
+                .thenReturn(Optional.of(offerJoinRequest("ACCEPTED")));
+ 
+        service.accept(JOIN_ID, OWNER_EMAIL);
+ 
+        verify(rideAgreementRepository, never()).markOfferFull(any());
+    }
+ 
+    @Test
+    void acceptFailsWithPostingFullWhenARideRequestAlreadyHasADriver() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(requestJoinRequest("PENDING")));
+        when(rideRequestRepository.findById(REQUEST_ID))
+                .thenReturn(Optional.of(openRequest()));
+        when(rideAgreementRepository.findIdByRequestId(REQUEST_ID))
+                .thenReturn(Optional.of(AGREEMENT_ID));
+        when(rideAgreementRepository.countMembers(AGREEMENT_ID, "DRIVER"))
+                .thenReturn(1);
+ 
+        JoinRequestException exception = assertThrows(
+                JoinRequestException.class,
+                () -> service.accept(JOIN_ID, OWNER_EMAIL)
+        );
+ 
+        assertEquals(JoinRequestException.Reason.POSTING_FULL, exception.getReason());
+        verify(rideAgreementRepository, never())
+                .addMember(anyLong(), anyString(), anyString());
+    }
+ 
+    @Test
+    void acceptingADriverMarksTheRideRequestFull() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(requestJoinRequest("PENDING")));
+        when(rideRequestRepository.findById(REQUEST_ID))
+                .thenReturn(Optional.of(openRequest()));
+        when(rideAgreementRepository.findIdByRequestId(REQUEST_ID))
+                .thenReturn(Optional.of(AGREEMENT_ID));
+        when(rideAgreementRepository.countMembers(AGREEMENT_ID, "DRIVER"))
+                .thenReturn(0, 1);
+        when(joinRequestRepository.updateStatus(JOIN_ID, "ACCEPTED"))
+                .thenReturn(Optional.of(requestJoinRequest("ACCEPTED")));
+ 
+        service.accept(JOIN_ID, OWNER_EMAIL);
+ 
+        verify(rideAgreementRepository).markRequestFull(REQUEST_ID);
+    }
+ 
+    // ---- round trips ----
+ 
+    @Test
+    void acceptOnTheDepartureLegAnchorsTheAgreementToTheArrivalLeg() {
+        // The join request points at the departure leg (OFFER_ID).
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(departureLegOfRoundTrip()));
+        when(rideOfferRepository.findRoundTripLegs(ROUND_TRIP_ID, OWNER_EMAIL))
+                .thenReturn(List.of(arrivalLegOfRoundTrip(), departureLegOfRoundTrip()));
+        when(rideAgreementRepository.findIdByOfferId(ARRIVAL_LEG_ID))
+                .thenReturn(Optional.empty());
+        when(rideAgreementRepository.createForOffer(ARRIVAL_LEG_ID))
+                .thenReturn(AGREEMENT_ID);
+        when(joinRequestRepository.updateStatus(JOIN_ID, "ACCEPTED"))
+                .thenReturn(Optional.of(offerJoinRequest("ACCEPTED")));
+ 
+        service.accept(JOIN_ID, OWNER_EMAIL);
+ 
+        verify(rideAgreementRepository).createForOffer(ARRIVAL_LEG_ID);
+        verify(rideAgreementRepository, never()).createForOffer(OFFER_ID);
+        verify(rideAgreementRepository).addMember(AGREEMENT_ID, JOINER_EMAIL, "PASSENGER");
+    }
+ 
+    // ---- reject and ownership ----
+ 
+    @Test
+    void rejectStillWorksWhenThePostingIsFull() {
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("PENDING")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(closedOffer())); // status FULL
+        when(joinRequestRepository.updateStatus(JOIN_ID, "DECLINED"))
+                .thenReturn(Optional.of(offerJoinRequest("DECLINED")));
+ 
+        assertEquals("DECLINED", service.reject(JOIN_ID, OWNER_EMAIL).getStatus());
+    }
+ 
+    @Test
+    void strangerGetsNotPostingOwnerEvenWhenTheRequestIsAlreadyHandled() {
+        // Ownership is checked before status, so a stranger can't probe
+        // other people's requests.
+        when(joinRequestRepository.findByIdForUpdate(JOIN_ID))
+                .thenReturn(Optional.of(offerJoinRequest("DECLINED")));
+        when(rideOfferRepository.findById(OFFER_ID))
+                .thenReturn(Optional.of(openOffer()));
+ 
+        JoinRequestException exception = assertThrows(
+                JoinRequestException.class,
+                () -> service.accept(JOIN_ID, "someone-else@myumanitoba.ca")
+        );
+ 
+        assertEquals(JoinRequestException.Reason.NOT_POSTING_OWNER, exception.getReason());
+    }
+
     private JoinRequest offerJoinRequest(String status) {
         return new JoinRequest(
                 JOIN_ID,
@@ -310,4 +473,29 @@ class ReviewJoinRequestServiceTest {
                 "OPEN"
         );
     }
+
+    private RideOffer offerWithSeats(int seats) {
+        return new RideOffer(
+                RideType.ARRIVAL, null, null, OFFER_ID, OWNER_EMAIL,
+                "Winnipeg", "123 Main Street", null,
+                Set.of(), "", "OPEN", seats, false
+        );
+    }
+ 
+    private RideOffer departureLegOfRoundTrip() {
+        return new RideOffer(
+                RideType.DEPARTURE, LocalTime.of(16, 0), ROUND_TRIP_ID, OFFER_ID, OWNER_EMAIL,
+                "Winnipeg", "123 Main Street", null,
+                Set.of(), "", "OPEN", 3, false
+        );
+    }
+ 
+    private RideOffer arrivalLegOfRoundTrip() {
+        return new RideOffer(
+                RideType.ARRIVAL, null, ROUND_TRIP_ID, ARRIVAL_LEG_ID, OWNER_EMAIL,
+                "Winnipeg", "123 Main Street", LocalTime.of(8, 30),
+                Set.of(), "", "OPEN", 3, false
+        );
+    }
+ 
 }
