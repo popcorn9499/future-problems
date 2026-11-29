@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/models/user_review.dart';
 import '../../../core/models/ride_agreement.dart';
 import '../../../core/models/user_profile.dart';
 import '../../../core/theme/app_colors.dart';
@@ -10,6 +11,7 @@ import '../profile_service.dart';
 import '../../messages/messaging_controller.dart';
 import '../../messages/messaging_service.dart';
 import '../../messages/presentation/chat_page.dart';
+import 'user_rating_view.dart';
 
 Future<void> showProfilePopup(
   BuildContext context, {
@@ -72,8 +74,11 @@ class _ProfilePopupState extends State<_ProfilePopup> {
   static const _ringWidth = 3.0;
 
   late Future<UserProfile> _profile;
+  late Future<UserReviewSummary> _reviews;
   bool _isOpeningChat = false;
+  bool _isSubmittingReview = false;
   String? _chatError;
+  String? _reviewError;
 
   bool get _canMessage =>
       widget.member.id.trim().isNotEmpty &&
@@ -126,12 +131,55 @@ class _ProfilePopupState extends State<_ProfilePopup> {
   void initState() {
     super.initState();
     _profile = widget.service.getProfile(userId: widget.member.id);
+    _reviews = widget.service.getUserReviews(userId: widget.member.id);
   }
 
   void _retry() {
     setState(() {
       _profile = widget.service.getProfile(userId: widget.member.id);
     });
+  }
+
+  Future<void> _retryReviews() async {
+    setState(() {
+      _reviewError = null;
+      _reviews = widget.service.getUserReviews(userId: widget.member.id);
+    });
+  }
+
+  Future<void> _showComments(UserReviewSummary summary) {
+    return showUserReviewsSheet(context, summary: summary);
+  }
+
+  Future<void> _writeReview(UserReviewSummary summary) async {
+    final draft = await showDialog<_ReviewDraft>(
+      context: context,
+      builder: (_) => _ReviewDialog(hasReviewed: summary.hasReviewed),
+    );
+    if (draft == null || !mounted) return;
+
+    setState(() {
+      _isSubmittingReview = true;
+      _reviewError = null;
+    });
+    try {
+      await widget.service.submitUserReview(
+        userId: widget.member.id,
+        rating: draft.rating,
+        comment: draft.comment,
+      );
+      if (!mounted) return;
+      setState(() {
+        _reviews = widget.service.getUserReviews(userId: widget.member.id);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _reviewError = 'Could not save your review. Please try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmittingReview = false);
+    }
   }
 
   @override
@@ -148,9 +196,10 @@ class _ProfilePopupState extends State<_ProfilePopup> {
             );
             final name = profile == null
                 ? widget.member.fullName
-                : [profile.firstName, profile.lastName ?? '']
-                      .where((part) => part.trim().isNotEmpty)
-                      .join(' ');
+                : [
+                    profile.firstName,
+                    profile.lastName ?? '',
+                  ].where((part) => part.trim().isNotEmpty).join(' ');
 
             // Half of the avatar (plus its ring) hangs below the colour band.
             const overlap = _avatarRadius + _ringWidth;
@@ -221,8 +270,35 @@ class _ProfilePopupState extends State<_ProfilePopup> {
                         _ErrorBlock(error: snapshot.error!, onRetry: _retry)
                       else
                         _Details(profile: profile!),
+                      const SizedBox(height: 14),
+                      FutureBuilder<UserReviewSummary>(
+                        future: _reviews,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return _ReviewLoadError(onRetry: _retryReviews);
+                          }
+                          if (!snapshot.hasData) {
+                            return const Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            );
+                          }
+                          return _RatingSection(
+                            summary: snapshot.data!,
+                            isSubmitting: _isSubmittingReview,
+                            error: _reviewError,
+                            onTapRating: () => _showComments(snapshot.data!),
+                            onReview: () => _writeReview(snapshot.data!),
+                          );
+                        },
+                      ),
                       if (_canMessage) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 24),
                         if (_chatError != null) ...[
                           Text(
                             _chatError!,
@@ -300,10 +376,7 @@ class _Details extends StatelessWidget {
             runSpacing: 8,
             children: [
               if (hasPronouns)
-                _InfoPill(
-                  icon: Icons.person_outline,
-                  label: profile.pronouns!,
-                ),
+                _InfoPill(icon: Icons.person_outline, label: profile.pronouns!),
               if (hasAge)
                 _InfoPill(
                   icon: Icons.cake_outlined,
@@ -402,6 +475,213 @@ class _QuoteBlock extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RatingSection extends StatelessWidget {
+  const _RatingSection({
+    required this.summary,
+    required this.isSubmitting,
+    required this.error,
+    required this.onTapRating,
+    required this.onReview,
+  });
+
+  final UserReviewSummary summary;
+  final bool isSubmitting;
+  final String? error;
+  final VoidCallback onTapRating;
+  final VoidCallback onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'RIDER RATING',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        UserRatingStars(summary: summary, onTap: onTapRating),
+        if (summary.canReview) ...[
+          const SizedBox(height: 2),
+          Center(
+            child: Semantics(
+              key: const Key('review-action'),
+              button: true,
+              child: InkWell(
+                onTap: isSubmitting ? null : onReview,
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  child: DefaultTextStyle(
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                    child: isSubmitting
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(width: 6),
+                              Text('Saving review…'),
+                            ],
+                          )
+                        : Text(
+                            summary.hasReviewed
+                                ? 'Update your review'
+                                : 'Leave a review',
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.error, fontSize: 12),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _ReviewLoadError extends StatelessWidget {
+  const _ReviewLoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: onRetry,
+    icon: const Icon(Icons.refresh),
+    label: const Text('Could not load ratings. Try again.'),
+  );
+}
+
+class _ReviewDraft {
+  const _ReviewDraft({required this.rating, required this.comment});
+
+  final int rating;
+  final String? comment;
+}
+
+class _ReviewDialog extends StatefulWidget {
+  const _ReviewDialog({required this.hasReviewed});
+
+  final bool hasReviewed;
+
+  @override
+  State<_ReviewDialog> createState() => _ReviewDialogState();
+}
+
+class _ReviewDialogState extends State<_ReviewDialog> {
+  final _commentController = TextEditingController();
+  int _rating = 0;
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dialogContentWidth = (MediaQuery.sizeOf(context).width - 96)
+        .clamp(200.0, 420.0)
+        .toDouble();
+
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      constraints: const BoxConstraints(maxWidth: 480),
+      title: Text(
+        widget.hasReviewed ? 'Update your review' : 'Review this rider',
+      ),
+      content: SizedBox(
+        width: dialogContentWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('How was your ride together?'),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (index) {
+                final star = index + 1;
+                return IconButton(
+                  tooltip: '$star star${star == 1 ? '' : 's'}',
+                  onPressed: () => setState(() => _rating = star),
+                  icon: Icon(
+                    star <= _rating
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: AppColors.primary,
+                    size: 30,
+                  ),
+                );
+              }),
+            ),
+            TextField(
+              controller: _commentController,
+              maxLength: 1000,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Comment (optional)',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const Text(
+              'Your name will not appear with your review.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _rating == 0
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  _ReviewDraft(
+                    rating: _rating,
+                    comment: _commentController.text.trim().isEmpty
+                        ? null
+                        : _commentController.text.trim(),
+                  ),
+                ),
+          child: const Text('Submit'),
+        ),
+      ],
     );
   }
 }

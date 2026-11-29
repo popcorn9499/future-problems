@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/network/api_config.dart';
 import '../../core/network/auth_client.dart';
 import '../../core/models/user_profile.dart';
+import '../../core/models/user_review.dart';
 
 class ProfileService {
   ProfileService({http.Client? client})
@@ -12,7 +13,7 @@ class ProfileService {
 
   final http.Client _client;
 
-    Future<UserProfile> getCurrentProfile({required String userId}) {
+  Future<UserProfile> getCurrentProfile({required String userId}) {
     return _fetchProfile(
       Uri.parse('${ApiConfig.baseUrl}/api/v1/users/me/profile'),
       userId,
@@ -26,6 +27,48 @@ class ProfileService {
         '${ApiConfig.baseUrl}/api/v1/users/${Uri.encodeComponent(userId)}/profile',
       ),
       userId,
+    );
+  }
+
+  Future<UserReviewSummary> getUserReviews({required String userId}) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/users/${Uri.encodeComponent(userId)}/reviews',
+    );
+    final response = await _client.get(
+      uri,
+      headers: const {'Accept': 'application/json'},
+    );
+    if (response.statusCode == 200) {
+      return UserReviewSummary.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    }
+    throw Exception(
+      'Reviews lookup failed (${response.statusCode}): ${response.body}',
+    );
+  }
+
+  Future<void> submitUserReview({
+    required String userId,
+    required int rating,
+    String? comment,
+  }) async {
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/users/${Uri.encodeComponent(userId)}/reviews',
+    );
+    final response = await _client.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'rating': rating, 'comment': comment}),
+    );
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return;
+    }
+    throw Exception(
+      'Review submission failed (${response.statusCode}): ${response.body}',
     );
   }
 
