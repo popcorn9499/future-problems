@@ -92,7 +92,7 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_DIR: ${{ github.event.workflow_run.head_branch == 'dev' && '/home/deploybot/gobison-backend-test' || '/home/deploybot/gobison-backend' }}
-          SERVICE: ${{ github.event.workflow_run.head_branch == 'dev' && 'gobison-backend-dev.service' || 'gobison-backend.service' }}
+          SERVICE: ${{ github.event.workflow_run.head_branch == 'dev' && 'gobison-backend-test.service' || 'gobison-backend.service' }}
         run: |
           echo "$SSH_KEY" > private_key
           chmod 600 private_key
