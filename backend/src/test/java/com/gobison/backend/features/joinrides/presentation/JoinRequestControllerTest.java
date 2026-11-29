@@ -1,0 +1,109 @@
+
+package com.gobison.backend.features.joinrides.presentation;
+
+import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
+import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+class JoinRequestControllerTest {
+
+    private static final String EMAIL = "joiner@myumanitoba.ca";
+    private static final UUID OFFER_ID = UUID.randomUUID();
+    private static final UUID REQUEST_ID = UUID.randomUUID();
+
+    @Mock
+    private SubmitJoinRequestService submitJoinRequestService;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        JoinRequestController controller =
+                new JoinRequestController(submitJoinRequestService);
+
+        mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new JoinRequestExceptionHandler())
+                .build();
+    }
+
+    @Test
+    void submittingForOfferReturnsCreatedJoinRequest() throws Exception {
+        Instant createdAt = Instant.parse("2026-11-28T12:00:00Z");
+
+        when(submitJoinRequestService.submitForOffer(EMAIL, OFFER_ID))
+                .thenReturn(new JoinRequest(
+                        10L,
+                        OFFER_ID,
+                        null,
+                        EMAIL,
+                        "PASSENGER",
+                        "PENDING",
+                        createdAt));
+
+        mvc.perform(post(
+                        "/api/v1/rides/offers/{offerId}/join-offers",
+                        OFFER_ID)
+                        .principal(new UsernamePasswordAuthenticationToken(
+                                EMAIL, "")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.joinId").value(10))
+                .andExpect(jsonPath("$.offerId").value(OFFER_ID.toString()))
+                .andExpect(jsonPath("$.requestId").value(nullValue()))
+                .andExpect(jsonPath("$.role").value("PASSENGER"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.createdAt").value(createdAt.toString()));
+
+        verify(submitJoinRequestService).submitForOffer(EMAIL, OFFER_ID);
+        verify(submitJoinRequestService, never())
+                .submitForRequest(anyString(), any());
+    }
+
+    @Test
+    void submittingForRequestReturnsCreatedJoinRequest() throws Exception {
+        Instant createdAt = Instant.parse("2026-11-28T13:00:00Z");
+
+        when(submitJoinRequestService.submitForRequest(EMAIL, REQUEST_ID))
+                .thenReturn(new JoinRequest(
+                        11L,
+                        null,
+                        REQUEST_ID,
+                        EMAIL,
+                        "DRIVER",
+                        "PENDING",
+                        createdAt));
+
+        mvc.perform(post(
+                        "/api/v1/rides/requests/{requestId}/join-requests",
+                        REQUEST_ID)
+                        .principal(new UsernamePasswordAuthenticationToken(
+                                EMAIL, "")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.joinId").value(11))
+                .andExpect(jsonPath("$.offerId").value(nullValue()))
+                .andExpect(jsonPath("$.requestId").value(REQUEST_ID.toString()))
+                .andExpect(jsonPath("$.role").value("DRIVER"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.createdAt").value(createdAt.toString()));
+
+        verify(submitJoinRequestService).submitForRequest(EMAIL, REQUEST_ID);
+        verify(submitJoinRequestService, never())
+                .submitForOffer(anyString(), any());
+    }
+}

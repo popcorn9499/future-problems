@@ -13,6 +13,7 @@ import com.gobison.backend.features.rides.domain.repository.RideOfferRepository;
 import com.gobison.backend.features.rides.domain.repository.RideRequestRepository;
 import com.gobison.backend.features.rides.presentation.RideOfferController;
 import com.gobison.backend.features.rides.presentation.RideRequestController;
+import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 import com.gobison.backend.features.user.domain.model.User;
 import com.gobison.backend.features.user.domain.repository.UserRepository;
 import com.gobison.backend.security.SecurityConfiguration;
@@ -24,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -376,4 +380,205 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.requests[1].poster.email").doesNotHaveJsonPath());
         verify(userRepository).findAllByEmail(ownerEmails);
     }
+
+    @Test
+    void offerWithNoJoinRequestReturnsNullStatus() throws Exception {
+        account(true);
+
+        RideOffer offer = offer(RideType.ARRIVAL, null);
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(offer));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value(nullValue()));
+        }
+
+    @Test
+    void requestWithNoJoinRequestReturnsNullStatus() throws Exception {
+        account(true);
+
+        RideRequest request = request(RideType.DEPARTURE, null);
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(request));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value(nullValue()));
+        }
+
+    @Test
+    void offerWithPendingJoinRequestReturnsPendingStatus() throws Exception {
+        account(true);
+
+        RideOffer offer = offer(RideType.ARRIVAL, null);
+        UUID offerId = offer.getOfferId();
+
+        JoinRequest joinRequest = new JoinRequest(
+                3L, offerId, null, email,
+                "PASSENGER", "PENDING", Instant.now());
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(offer));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void requestWithPendingJoinRequestReturnsPendingStatus() throws Exception {
+        account(true);
+
+        RideRequest request = request(RideType.DEPARTURE, null);
+        UUID requestId = request.getRequestId();
+
+        JoinRequest joinRequest = new JoinRequest(
+                4L, null, requestId, email,
+                "DRIVER", "PENDING", Instant.now());
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(request));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    private void assertRoundTripOfferStatusIsPending(boolean onDepartureLeg)
+                throws Exception {
+        account(true);
+
+        UUID roundTripId = UUID.randomUUID();
+        RideOffer arrival = offer(RideType.ARRIVAL, roundTripId);
+        RideOffer departure = offer(RideType.DEPARTURE, roundTripId);
+
+        // Resolve mock IDs BEFORE starting repository stubbing.
+        UUID arrivalId = arrival.getOfferId();
+        UUID departureId = departure.getOfferId();
+
+        UUID joinedLegId = onDepartureLeg ? departureId : arrivalId;
+
+        JoinRequest joinRequest = new JoinRequest(
+                5L, joinedLegId, null, email,
+                "PASSENGER", "PENDING", Instant.now());
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(arrival, departure));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].roundTripId")
+                        .value(roundTripId.toString()))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void roundTripOfferShowsPendingWhenJoinRequestReferencesArrivalLeg()
+                throws Exception {
+        assertRoundTripOfferStatusIsPending(false);
+        }
+
+    @Test
+    void roundTripOfferShowsPendingWhenJoinRequestReferencesDepartureLeg()
+                throws Exception {
+        assertRoundTripOfferStatusIsPending(true);
+        }
+
+    private void assertRoundTripRequestStatusIsPending(boolean onDepartureLeg)
+                throws Exception {
+        account(true);
+
+        UUID roundTripId = UUID.randomUUID();
+        RideRequest arrival = request(RideType.ARRIVAL, roundTripId);
+        RideRequest departure = request(RideType.DEPARTURE, roundTripId);
+
+        // Resolve mock IDs BEFORE starting repository stubbing.
+        UUID arrivalId = arrival.getRequestId();
+        UUID departureId = departure.getRequestId();
+
+        UUID joinedLegId = onDepartureLeg ? departureId : arrivalId;
+
+        JoinRequest joinRequest = new JoinRequest(
+                6L, null, joinedLegId, email,
+                "DRIVER", "PENDING", Instant.now());
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(arrival, departure));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].roundTripId")
+                        .value(roundTripId.toString()))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void roundTripRequestShowsPendingWhenJoinRequestReferencesArrivalLeg()
+                throws Exception {
+        assertRoundTripRequestStatusIsPending(false);
+        }
+
+    @Test
+    void roundTripRequestShowsPendingWhenJoinRequestReferencesDepartureLeg()
+                throws Exception {
+        assertRoundTripRequestStatusIsPending(true);
+        }
+    
 }
