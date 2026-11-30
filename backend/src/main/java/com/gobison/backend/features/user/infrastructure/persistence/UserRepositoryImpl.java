@@ -7,9 +7,13 @@ import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.PersistenceContext;
 
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 //implements the domain interface by calling the JPA repository and converting between User and UserEntity
 @Repository
@@ -42,6 +46,18 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<User> lockActiveByEmail(String email) {
+        return jpaRepository.lockActiveByEmail(email).map(this::toDomain);
+    }
+
+    @Override
+    public Map<String, User> findAllByEmail(Collection<String> emails) {
+        return jpaRepository.findAllById(emails).stream()
+                .collect(Collectors.toMap(UserEntity::getEmail, this::toDomain));
+    }
+
+    @Override
     public User save(User user) {
         UserEntity entity = new UserEntity(
                 user.getEmail(),
@@ -53,7 +69,8 @@ public class UserRepositoryImpl implements UserRepository {
         entity.setVerificationCode(user.getVerificationCode());
         entity.setDeleted(user.isDeleted());
         entity.setPronouns(user.getPronouns());
-        entity.setAge(user.getAge());
+        entity.setAge(ageToPersist(user));
+        entity.setDateOfBirth(user.getDateOfBirth());
         entity.setDescription(user.getDescription());
         entity.setAvatarColor(user.getAvatarColor());
 
@@ -83,11 +100,18 @@ public class UserRepositoryImpl implements UserRepository {
         entity.setFirstName(user.getFirstName());
         entity.setLastName(user.getLastName());
         entity.setPronouns(user.getPronouns());
-        entity.setAge(user.getAge());
+        entity.setAge(ageToPersist(user));
+        entity.setDateOfBirth(user.getDateOfBirth());
         entity.setDescription(user.getDescription());
         entity.setAvatarColor(user.getAvatarColor());
 
         return toDomain(jpaRepository.save(entity));
+    }
+
+    private Integer ageToPersist(User user) {
+        // A birthday is the source of truth; calculate age when reading the profile.
+        // Keep legacy age values only for records that do not have a birthday.
+        return user.getDateOfBirth() == null ? user.getAge() : null;
     }
 
     private User toDomain(UserEntity entity) {
@@ -102,6 +126,7 @@ public class UserRepositoryImpl implements UserRepository {
         user.setDeleted(entity.isDeleted());
         user.setPronouns(entity.getPronouns());
         user.setAge(entity.getAge());
+        user.setDateOfBirth(entity.getDateOfBirth());
         user.setDescription(entity.getDescription());
         user.setAvatarColor(entity.getAvatarColor());
         return user;

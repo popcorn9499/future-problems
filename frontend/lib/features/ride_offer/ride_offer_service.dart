@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
 import '../../core/network/api_config.dart';
 import '../../core/network/auth_client.dart';
@@ -29,6 +30,7 @@ class RideOfferService {
     required String offerId,
     required String city,
     required String streetAddress,
+    LatLng? location,
     required List<String> daysOfWeek,
     required int passengerNum,
     required bool askingForDrivers,
@@ -42,6 +44,11 @@ class RideOfferService {
       body: jsonEncode({
         'city': city,
         'streetAddress': streetAddress,
+        if (location != null)
+          'location': {
+            'latitude': location.latitude,
+            'longitude': location.longitude,
+          },
         'daysOfWeek': daysOfWeek.map((day) => day.toUpperCase()).toList(),
         'passengerNum': passengerNum,
         'askingForDrivers': askingForDrivers,
@@ -81,6 +88,7 @@ class RideOfferService {
     required String rideType,
     required String city,
     required String streetAddress,
+    LatLng? location,
     required String? arrivalTime,
     required String? departureTime,
     required int passengerNum,
@@ -99,6 +107,11 @@ class RideOfferService {
         'rideType': rideType,
         'city': city,
         'streetAddress': streetAddress,
+        if (location != null)
+          'location': {
+            'latitude': location.latitude,
+            'longitude': location.longitude,
+          },
         'arrivalTime': arrivalTime,
         'departureTime': departureTime,
         'daysOfWeek': daysOfWeek.map((day) => day.toUpperCase()).toList(),
@@ -124,7 +137,6 @@ class RideOfferService {
     String? rideType,
     String? departureTime,
     String? arrivalTime,
-    String? status,
   }) async {
     // Build a map of query parameters, omitting null or empty values
     final queryParams = <String, String>{};
@@ -143,9 +155,6 @@ class RideOfferService {
     }
     if (arrivalTime != null && arrivalTime.isNotEmpty) {
       queryParams['arrivalTime'] = arrivalTime;
-    }
-    if (status != null && status.isNotEmpty) {
-      queryParams['status'] = status;
     }
 
     // Construct the URI and attach query parameters only if the map is not empty

@@ -9,6 +9,7 @@ import '../../profile/presentation/display_profile_page.dart';
 import '../../profile/presentation/edit_profile_page.dart';
 import '../../profile/profile_service.dart';
 import '../../messages/presentation/inbox_page.dart';
+import '../../messages/messaging_controller.dart';
 import '../../../core/navigation/app_shell.dart';
 
 import '../../ride_request/presentation/ride_request_page.dart';
@@ -17,9 +18,10 @@ import '../../ride_offer/presentation/ride_offer_page.dart';
 import '../../../core/services/session_service.dart';
 
 class SessionGate extends StatefulWidget {
-  const SessionGate({super.key, this.sessionService});
+  const SessionGate({super.key, this.sessionService, this.profileService});
 
   final SessionService? sessionService;
+  final ProfileService? profileService;
 
   @override
   State<SessionGate> createState() => _SessionGateState();
@@ -27,6 +29,7 @@ class SessionGate extends StatefulWidget {
 
 class _SessionGateState extends State<SessionGate> {
   late Future<SessionData?> _sessionFuture;
+  MessagingController? _messagingController;
 
   @override
   void initState() {
@@ -34,21 +37,21 @@ class _SessionGateState extends State<SessionGate> {
     _sessionFuture = _loadSession();
   }
 
+  @override
+  void dispose() {
+    _messagingController?.dispose();
+    super.dispose();
+  }
+
   Future<SessionData?> _loadSession() async {
     final session = await (widget.sessionService ?? SessionService())
         .loadCurrentSession();
     if (session == null) return null;
 
-    try {
-      final profile = await ProfileService().getCurrentProfile(
-        userId: session.user.id,
-      );
-      SessionService.updateCachedProfile(profile);
-      return SessionService.cachedSession ?? session;
-    } catch (_) {
-      // Keep the session usable if profile details cannot be fetched.
-      return session;
-    }
+    final profile = await (widget.profileService ?? ProfileService())
+        .getCurrentProfile(userId: session.user.id);
+    SessionService.updateCachedProfile(profile);
+    return SessionService.cachedSession ?? session;
   }
 
   @override
@@ -98,11 +101,14 @@ class _SessionGateState extends State<SessionGate> {
             userProfile: session.profile,
           );
         }
+        final messaging = _messagingController ??= MessagingController();
         return AppShell(
+          messagingController: messaging,
           dashboardPage: DashboardPage(user: session.user),
           rideOfferPage: RideOfferPage(userId: session.user.id),
           inboxPage: InboxPage(
             currentUserId: session.user.id,
+            controller: messaging,
             showAppBar: false,
           ),
           user: session.user,

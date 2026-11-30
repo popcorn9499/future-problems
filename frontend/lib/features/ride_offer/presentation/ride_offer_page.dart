@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/widgets/invalid_address_dialog.dart';
+import '../../../core/widgets/pickup_map_picker.dart';
+import '../../../core/widgets/ride_location_privacy_note.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ride_form_widgets.dart';
 import '../ride_offer_controller.dart';
@@ -29,6 +32,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
 
   final _cityController = TextEditingController();
   final _streetAddressController = TextEditingController();
+  LatLng? _pickupPoint;
   final _descriptionController = TextEditingController();
 
   bool _showPassengerError = false;
@@ -69,7 +73,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
         _arrivalTime == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select an arrival time.'),
+          content: Text('Choose when you need to arrive at campus.'),
         ),
       );
       return;
@@ -79,7 +83,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
         _departureTime == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select a departure time.'),
+          content: Text('Choose when you want to leave campus.'),
         ),
       );
       return;
@@ -98,7 +102,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Departure time must be after arrival time.',
+              'Your campus departure must be after your campus arrival.',
             ),
           ),
         );
@@ -135,6 +139,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
       rideType: _rideType,
       city: _cityController.text.trim(),
       streetAddress: _streetAddressController.text.trim(),
+      location: _pickupPoint,
       arrivalTime: formatTime(_arrivalTime),
       departureTime: formatTime(_departureTime),
       daysOfWeek: _selectedDays,
@@ -170,6 +175,7 @@ class _RideOfferPageState extends State<RideOfferPage> {
     setState(() {
       _cityController.clear();
       _streetAddressController.clear();
+      _pickupPoint = null;
       _descriptionController.clear();
 
       _arrivalTime = null;
@@ -357,14 +363,37 @@ class _RideOfferPageState extends State<RideOfferPage> {
                               icon: Icons.location_city_outlined,
                             ),
                             second: RideTextField(
-                              label: 'Street Address',
-                              hint: 'Enter your address',
+                              label: _pickupPoint == null ? 'Street Address' : 'Pickup label',
+                              hint: _pickupPoint == null ? 'Enter your address' : 'Pinned pickup',
+                              includesAsterisk: _pickupPoint == null,
                               controller: _streetAddressController,
                               icon: Icons.location_on_outlined,
+                              suffixIcon: PickupMapButton(
+                                point: _pickupPoint,
+                                onChanged: _rideOfferController.isLoading
+                                    ? null
+                                    : (point) => setState(() => _pickupPoint = point),
+                              ),
                             ),
                           ),
+                          if (_pickupPoint != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(
+                                onPressed: _rideOfferController.isLoading
+                                    ? null
+                                    : () => setState(() {
+                                        _streetAddressController.clear();
+                                        _pickupPoint = null;
+                                      }),
+                                child: const Text('Use street address'),
+                              ),
+                            ),
 
-                         const SizedBox(height: 24),
+                          const SizedBox(height: 4),
+                          const RideLocationPrivacyNote(),
+
+                          const SizedBox(height: 24),
 
                           RideTypeSelector(
                             rideType: _rideType,
