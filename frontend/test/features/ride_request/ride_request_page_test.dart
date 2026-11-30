@@ -133,7 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Mon'));
     await tester.tap(find.text('Mon'));
-    final submitButton = find.text('Submit Ride Offer');
+    final submitButton = find.text('Submit Ride Request');
     await tester.ensureVisible(submitButton);
     await tester.tap(submitButton);
     await tester.pumpAndSettle();
@@ -195,7 +195,7 @@ void main() {
       expect(find.text('Additional Description'), findsOneWidget);
 
       expect(find.text('Reset'), findsOneWidget);
-      expect(find.text('Submit Ride Offer'), findsOneWidget);
+      expect(find.text('Submit Ride Request'), findsOneWidget);
 
       expect(
         find.text('GoBison • Ride with the herd. © OpenStreetMap contributors'),
@@ -272,7 +272,7 @@ void main() {
     testWidgets('shows validation errors when city is empty', (WidgetTester tester) async {
       await tester.pumpWidget(createTestWidget());
 
-      final submitButton = find.text('Submit Ride Offer');
+      final submitButton = find.text('Submit Ride Request');
 
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
@@ -288,7 +288,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Enter your city'), 'Toronto');
 
-      final submitButton = find.text('Submit Ride Offer');
+      final submitButton = find.text('Submit Ride Request');
 
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
@@ -304,7 +304,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Enter your city'), '   ');
 
-      final submitButton = find.text('Submit Ride Offer');
+      final submitButton = find.text('Submit Ride Request');
 
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
@@ -322,7 +322,7 @@ void main() {
 
       await tester.enterText(find.widgetWithText(TextFormField, 'Enter your address'), '   ');
 
-      final submitButton = find.text('Submit Ride Offer');
+      final submitButton = find.text('Submit Ride Request');
 
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
@@ -364,7 +364,7 @@ void main() {
       await tester.pumpWidget(createTestWidget());
 
       final button = tester.widget<ElevatedButton>(
-        find.widgetWithText(ElevatedButton, 'Submit Ride Offer'),
+        find.widgetWithText(ElevatedButton, 'Submit Ride Request'),
       );
 
       expect(button.onPressed, isNotNull);
@@ -529,7 +529,7 @@ void main() {
         }
 
         await confirmTimePicker(tester);
-        final submitButton = find.text('Submit Ride Offer');
+        final submitButton = find.text('Submit Ride Request');
 
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);
@@ -558,7 +558,7 @@ void main() {
         await tester.tap(mondayChip);
         await tester.pumpAndSettle();
 
-        final submitButton = find.text('Submit Ride Offer');
+        final submitButton = find.text('Submit Ride Request');
 
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);
@@ -582,7 +582,7 @@ void main() {
         await tester.tap(mondayChip);
         await tester.pumpAndSettle();
 
-        final submitButton = find.text('Submit Ride Offer');
+        final submitButton = find.text('Submit Ride Request');
 
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);
@@ -604,7 +604,7 @@ void main() {
         await tester.tap(mondayChip);
         await tester.pumpAndSettle();
 
-        final submitButton = find.text('Submit Ride Offer');
+        final submitButton = find.text('Submit Ride Request');
 
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);
@@ -631,7 +631,7 @@ void main() {
         await selectTime(tester);
         await confirmTimePicker(tester);
 
-        final submitButton = find.text('Submit Ride Offer');
+        final submitButton = find.text('Submit Ride Request');
 
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);
@@ -676,7 +676,7 @@ void main() {
     testWidgets('reset clears validation errors', (WidgetTester tester) async {
       await tester.pumpWidget(createTestWidget());
 
-      final submitButton = find.text('Submit Ride Offer');
+      final submitButton = find.text('Submit Ride Request');
 
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
