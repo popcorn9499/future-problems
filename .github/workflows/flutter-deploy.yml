@@ -1,4 +1,4 @@
-name: Backend Deploy
+name: Flutter Deploy
 
 on:
   workflow_run:
