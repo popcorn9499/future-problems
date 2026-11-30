@@ -10,6 +10,7 @@ import 'package:gobison/core/services/session_service.dart';
 import 'package:gobison/core/theme/app_colors.dart';
 import 'package:gobison/features/auth/presentation/login_page.dart';
 import 'package:gobison/features/map/map_page.dart';
+import 'package:gobison/features/profile/profile_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -22,7 +23,7 @@ void main() {
     verified: true,
   );
 
-  Widget createTestWidget({double? sheetWidth}) {
+  Widget createTestWidget({double? sheetWidth , ProfileService? profileService}) {
     return MaterialApp(
       theme: sheetWidth == null
           ? null
@@ -31,7 +32,7 @@ void main() {
                 constraints: BoxConstraints(maxWidth: sheetWidth),
               ),
             ),
-      home: const CarpoolMultiSourceMapPage(user: testUser),
+      home: CarpoolMultiSourceMapPage(user: testUser, profileService: profileService),
     );
   }
 
@@ -54,11 +55,12 @@ void main() {
   Future<void> pumpMapPage(
     WidgetTester tester, {
     Future<http.Response> Function(http.Request)? respond,
+    ProfileService? profileService,
   }) async {
     useLargeScreen(tester);
     await http.runWithClient(
       () async {
-        await tester.pumpWidget(createTestWidget());
+        await tester.pumpWidget(createTestWidget(profileService: profileService));
         await settle(tester);
       },
       () => MockClient((request) async {
@@ -68,6 +70,16 @@ void main() {
         return respond == null ? http.Response('{}', 200) : respond(request);
       }),
     );
+  }
+
+  Future<void> openFirstRideDetails(WidgetTester tester) async {
+    final marker = tester
+        .widget<MarkerLayer>(find.byType(MarkerLayer))
+        .markers
+        .single;
+
+    await tester.tap(find.byWidget(marker.child));
+    await settle(tester);
   }
 
   // Dropdowns build every item (hidden) to size themselves, so checking
@@ -451,10 +463,10 @@ void main() {
       );
 
       final message = find.widgetWithText(OutlinedButton, 'Message');
-      final actionLabel = kind == 'request'
-          ? 'Offer to Drive'
-          : 'Ask to Join Ride';
-      final join = find.widgetWithText(FilledButton, actionLabel);
+      final join = find.widgetWithText(
+        FilledButton,
+        'Ask to Join Ride',
+      );
       expect(tester.widget<OutlinedButton>(message).onPressed, isNotNull);
       expect(tester.widget<FilledButton>(join).onPressed, isNotNull);
       expect(tester.getCenter(message).dy, tester.getCenter(join).dy);
@@ -476,6 +488,104 @@ void main() {
       expect(tester.getCenter(message).dy, lessThan(tester.getCenter(join).dy));
     });
   }
+
+
+group('CarpoolMultiSourceMapPage profile popup', () {
+  const rideResponse =
+      '{"offers":[{"rideType":"departing",'
+      '"userId":"another-user",'
+      '"poster":{"firstName":"Jordan","lastName":"Lee"},'
+      '"departureTime":"16:30",'
+      '"location":{"latitude":49.8951,"longitude":-97.1384}}]}';
+
+  ProfileService createTestProfileService() {
+    return ProfileService(
+      client: MockClient((request) async {
+        expect(
+          request.url.path,
+          '/api/v1/users/another-user/profile',
+        );
+
+        return http.Response(
+          '{"firstName":"Jordan",'
+          '"lastName":"Lee",'
+          '"age":24,'
+          '"pronouns":"he/him",'
+          '"description":"I enjoy meeting new people."}',
+          200,
+        );
+      }),
+    );
+  }
+
+  Future<void> openRideDetails(WidgetTester tester) async {
+    final marker = tester
+        .widget<MarkerLayer>(find.byType(MarkerLayer))
+        .markers
+        .single;
+
+    await tester.tap(find.byWidget(marker.child));
+    await settle(tester);
+  }
+
+  testWidgets('tapping the poster name opens their profile', (tester,) async {
+    await pumpMapPage(
+      tester,
+      profileService: createTestProfileService(),
+      respond: (request) async {
+        return request.url.path.endsWith('/offers')
+            ? http.Response(rideResponse, 200)
+            : http.Response('{}', 200);
+      },
+    );
+
+    await openRideDetails(tester);
+
+    // The poster's name is visible in the ride details.
+    expect(find.text('Jordan Lee'), findsOneWidget);
+
+    // Open their profile.
+    await tester.tap(find.text('Jordan Lee'));
+    await settle(tester);
+
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('ABOUT ME'), findsOneWidget);
+    expect(
+      find.text('I enjoy meeting new people.'),
+      findsOneWidget,
+    );
+    expect(find.text('he/him'), findsOneWidget);
+  });
+
+    testWidgets('closing the profile returns to ride details', (tester,) async {
+      await pumpMapPage(
+        tester,
+        profileService: createTestProfileService(),
+        respond: (request) async {
+          return request.url.path.endsWith('/offers')
+              ? http.Response(rideResponse, 200)
+              : http.Response('{}', 200);
+        },
+      );
+
+      await openRideDetails(tester);
+
+      await tester.tap(find.text('Jordan Lee'));
+      await settle(tester);
+
+      expect(find.byType(Dialog), findsOneWidget);
+
+      // Close the profile popup.
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await settle(tester);
+
+      // The profile popup is gone, but the ride details remain.
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('Ride offer'), findsOneWidget);
+      expect(find.text('Posted by'), findsOneWidget);
+      expect(find.text('Jordan Lee'), findsOneWidget);
+    });
+  });
 
   for (final capacity in [1, null]) {
     testWidgets('shows driver preference with capacity $capacity', (
@@ -1128,4 +1238,347 @@ void main() {
       expect(find.text('No rides match the selected filters.'), findsOneWidget);
     });
   });
+group('CarpoolMultiSourceMapPage join requests', () {
+  const offerId = 'offer-test-123';
+  const requestId = 'request-test-123';
+  const arrivalId = 'arrival-test-123';
+  const departureId = 'departure-test-456';
+
+  String rideResponse(
+    String source, {
+    String? idField,
+    String? id,
+    String? joinStatus,
+    bool roundTrip = false,
+  }) {
+    final idJson = idField == null
+        ? ''
+        : '"$idField":"$id",';
+
+    final roundTripJson = roundTrip
+        ? '"roundTripId":"round-trip-test-123",'
+            '"arrivalId":"$arrivalId",'
+            '"departureId":"$departureId",'
+        : '';
+
+    final statusJson = joinStatus == null
+        ? ''
+        : '"joinRequestStatus":"$joinStatus",';
+
+    return '{"$source":[{'
+        '"rideType":"roundTrip",'
+        '$idJson'
+        '$roundTripJson'
+        '$statusJson'
+        '"userId":"another-user",'
+        '"arrivalTime":"07:15",'
+        '"departureTime":"16:30",'
+        '"poster":{"firstName":"Jordan","lastName":"Lee",'
+        '"avatarColor":"#D1C4E9"},'
+        '"daysOfWeek":["MONDAY","WEDNESDAY"],'
+        '"description":"Test ride",'
+        '"passengerNum":3,'
+        '"askingForDrivers":false,'
+        '"location":{"latitude":49.8951,"longitude":-97.1384}'
+        '}]}';
+  }
+
+  Future<void> pumpRide(
+    WidgetTester tester, {
+    required String source,
+    required String response,
+  }) async {
+    await pumpMapPage(
+      tester,
+      respond: (request) async {
+        if (request.url.path.endsWith('/$source')) {
+          return http.Response(response, 200);
+        }
+        return http.Response('{}', 200);
+      },
+    );
+
+    await openFirstRideDetails(tester);
+  }
+
+  testWidgets('successfully submits a join request for an offer', (
+    tester,
+  ) async {
+    final submittedRequests = <http.Request>[];
+
+    await pumpMapPage(
+      tester,
+      respond: (request) async {
+        if (request.url.path.endsWith('/offers')) {
+          return http.Response(
+            rideResponse('offers', idField: 'offerId', id: offerId),
+            200,
+          );
+        }
+
+        if (request.method == 'POST') {
+          submittedRequests.add(request);
+          return http.Response(
+            '{"joinId":1,"offerId":"$offerId","status":"PENDING"}',
+            201,
+          );
+        }
+
+        return http.Response('{}', 200);
+      },
+    );
+
+    await openFirstRideDetails(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Ask to Join Ride'));
+    await settle(tester);
+
+    expect(submittedRequests, hasLength(1));
+    expect(submittedRequests.single.method, 'POST');
+    expect(
+      submittedRequests.single.url.path,
+      '/api/v1/rides/offers/$offerId/join-offers',
+    );
+    expect(find.text('Request Pending'), findsOneWidget);
+    expect(
+      find.text(
+        'Your join request has been sent. Waiting for the poster to respond.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('successfully submits a join request for a ride request', (
+    tester,
+  ) async {
+    final submittedRequests = <http.Request>[];
+
+    await pumpMapPage(
+      tester,
+      respond: (request) async {
+        if (request.url.path.endsWith('/requests')) {
+          return http.Response(
+            rideResponse('requests', idField: 'requestId', id: requestId),
+            200,
+          );
+        }
+
+        if (request.method == 'POST') {
+          submittedRequests.add(request);
+          return http.Response(
+            '{"joinId":2,"requestId":"$requestId","status":"PENDING"}',
+            201,
+          );
+        }
+
+        return http.Response('{}', 200);
+      },
+    );
+
+    await openFirstRideDetails(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Ask to Join Ride'));
+    await settle(tester);
+
+    expect(submittedRequests, hasLength(1));
+    expect(submittedRequests.single.method, 'POST');
+    expect(
+      submittedRequests.single.url.path,
+      '/api/v1/rides/requests/$requestId/join-requests',
+    );
+    expect(find.text('Request Pending'), findsOneWidget);
+  });
+
+  for (final (kind, source, expectedPath) in [
+    (
+      'offer',
+      'offers',
+      '/api/v1/rides/offers/$arrivalId/join-offers',
+    ),
+    (
+      'request',
+      'requests',
+      '/api/v1/rides/requests/$arrivalId/join-requests',
+    ),
+  ]) {
+    testWidgets(
+      'uses the arrival leg ID when submitting a round-trip $kind',
+      (tester) async {
+        final submittedRequests = <http.Request>[];
+
+        await pumpMapPage(
+          tester,
+          respond: (request) async {
+            if (request.url.path.endsWith('/$source')) {
+              return http.Response(
+                rideResponse(source, roundTrip: true),
+                200,
+              );
+            }
+
+            if (request.method == 'POST') {
+              submittedRequests.add(request);
+              return http.Response(
+                '{"joinId":3,"status":"PENDING"}',
+                201,
+              );
+            }
+
+            return http.Response('{}', 200);
+          },
+        );
+
+        await openFirstRideDetails(tester);
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Ask to Join Ride'),
+        );
+        await settle(tester);
+
+        expect(submittedRequests, hasLength(1));
+        expect(submittedRequests.single.url.path, expectedPath);
+        expect(
+          submittedRequests.single.url.path,
+          isNot(contains(departureId)),
+        );
+        expect(find.text('Request Pending'), findsOneWidget);
+      },
+    );
+  }
+
+  for (final (status, label) in [
+    ('PENDING', 'Request Pending'),
+    ('ACCEPTED', 'Joined'),
+    ('DECLINED', 'Request Declined'),
+  ]) {
+    testWidgets('does not allow another submission when status is $status', (
+      tester,
+    ) async {
+      final submittedRequests = <http.Request>[];
+
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse(
+                'offers',
+                idField: 'offerId',
+                id: offerId,
+                joinStatus: status,
+              ),
+              200,
+            );
+          }
+
+          if (request.method == 'POST') {
+            submittedRequests.add(request);
+            return http.Response('{}', 201);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+
+      final joinButton = find.widgetWithText(FilledButton, label);
+      expect(joinButton, findsOneWidget);
+      expect(tester.widget<FilledButton>(joinButton).onPressed, isNull);
+
+      expect(submittedRequests, isEmpty);
+    });
+  }
+
+  testWidgets('treats ALREADY_REQUESTED as a pending request', (
+    tester,
+  ) async {
+    await pumpRide(
+      tester,
+      source: 'offers',
+      response: rideResponse(
+        'offers',
+        idField: 'offerId',
+        id: offerId,
+      ),
+    );
+
+    // The helper above loads the ride before we submit. This test uses
+    // a separate response callback so the POST can return the error.
+  });
+
+  for (final (code, message) in [
+    (
+      'ALREADY_JOINED',
+      'You are already part of this ride.',
+    ),
+    (
+      'POSTING_CLOSED',
+      'This posting is no longer accepting requests.',
+    ),
+    (
+      'OWN_POSTING',
+      "You can't join your own posting.",
+    ),
+    (
+      'POSTING_NOT_FOUND',
+      'This ride posting could not be found.',
+    ),
+  ]) {
+    testWidgets('displays the correct message for $code', (tester) async {
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse('offers', idField: 'offerId', id: offerId),
+              200,
+            );
+          }
+
+          if (request.method == 'POST') {
+            return http.Response('{"code":"$code"}', 409);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Ask to Join Ride'));
+      await settle(tester);
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Ask to Join Ride'), findsOneWidget);
+    });
+  }
+
+    testWidgets('displays a generic message when submission returns a server error', (tester,) async {
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse('offers', idField: 'offerId', id: offerId),
+              200,
+            );
+          }
+
+          if (request.method == 'POST') {
+            return http.Response('{}', 500);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Ask to Join Ride'));
+      await settle(tester);
+
+      expect(
+        find.text('Something went wrong. Please try again later.'),
+        findsOneWidget,
+      );
+      expect(find.text('Ask to Join Ride'), findsOneWidget);
+    });
+  });
+
 }

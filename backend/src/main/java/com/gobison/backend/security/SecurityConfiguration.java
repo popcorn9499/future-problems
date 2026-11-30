@@ -120,6 +120,18 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/rides/requests",
                                                                 "/api/v1/rides/offers")
                                                 .authenticated()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/rides/offers/*/join-offers",
+                                                        "/api/v1/rides/requests/*/join-requests")
+                                                .authenticated()
+
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/rides/join-requests/pending")
+                                                .authenticated()
+
+                                                .requestMatchers(HttpMethod.POST,
+                                                        "/api/v1/rides/join-requests/*/accept",
+                                                        "/api/v1/rides/join-requests/*/reject")
+                                                .authenticated()
+
                                                 .anyRequest().denyAll())
 
                                 .exceptionHandling(exceptions -> exceptions
