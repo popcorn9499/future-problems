@@ -1,0 +1,151 @@
+name: Container Deploy
+
+on:
+  workflow_run:
+    workflows:
+      - Backend CI
+      - Flutter CI
+      - Flutter Integration Tests
+      - Lint Markdown
+    types:
+      - completed
+    branches:
+      - master
+      - dev
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+concurrency:
+  group: container-deploy-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  ci-gate:
+    if: github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check required CI workflows
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&per_page=100")"
+          ready=true
+
+          for workflow in "Backend CI" "Flutter CI" "Flutter Integration Tests" "Lint Markdown"; do
+            run="$(jq -c --arg name "$workflow" --arg branch "$HEAD_BRANCH" '[.workflow_runs[] | select(.name == $name and .head_branch == $branch)] | sort_by(.run_number, .run_attempt) | last // {}' <<< "$runs")"
+            status="$(jq -r '.status // "missing"' <<< "$run")"
+            conclusion="$(jq -r '.conclusion // "none"' <<< "$run")"
+
+            if [[ "$status" != "completed" || "$conclusion" != "success" ]]; then
+              echo "$workflow has not succeeded (status: $status, conclusion: $conclusion)"
+              ready=false
+            fi
+          done
+
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+
+  build-and-deploy:
+    needs: ci-gate
+    if: needs.ci-gate.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.workflow_run.head_branch == 'dev' && 'test' || 'production' }}
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      DEPLOY_TARGET: ${{ github.event.workflow_run.head_branch == 'dev' && 'test' || 'production' }}
+      API_BASE_URL: ${{ github.event.workflow_run.head_branch == 'dev' && 'https://test.gobison.popicraft.net' || 'https://gobison.popicraft.net' }}
+
+    steps:
+      - name: Check out the exact CI-verified application revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: source
+
+      - name: Check out the reviewed deployment configuration
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          path: deploy-config
+
+      - name: Use trusted image build definitions
+        run: |
+          mkdir -p source/deploy
+          cp deploy-config/.dockerignore source/.dockerignore
+          cp deploy-config/deploy/backend.Dockerfile source/deploy/backend.Dockerfile
+          cp deploy-config/deploy/backend-entrypoint.sh source/deploy/backend-entrypoint.sh
+          cp deploy-config/deploy/frontend.Dockerfile source/deploy/frontend.Dockerfile
+          cp deploy-config/deploy/nginx-frontend.conf source/deploy/nginx-frontend.conf
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: source
+          file: ${{ github.workspace }}/source/deploy/backend.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/gobison-backend:${{ github.event.workflow_run.head_sha }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: source
+          file: ${{ github.workspace }}/source/deploy/frontend.Dockerfile
+          push: true
+          build-args: |
+            API_BASE_URL=${{ env.API_BASE_URL }}
+          tags: ghcr.io/${{ github.repository_owner }}/gobison-frontend:${{ github.event.workflow_run.head_sha }}-${{ env.DEPLOY_TARGET }}
+
+      - name: Install Ansible and deployment collection
+        run: |
+          python -m venv "$RUNNER_TEMP/ansible-venv"
+          "$RUNNER_TEMP/ansible-venv/bin/pip" install ansible-core==2.18.6
+          echo "$RUNNER_TEMP/ansible-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ansible-venv/bin/ansible-galaxy" collection install \
+            -r deploy-config/deploy/ansible/requirements.yml
+
+      - name: Configure SSH and Ansible Vault
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+        run: |
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          umask 077
+          printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/ansible-vault-password"
+          echo "ANSIBLE_PRIVATE_KEY_FILE=$HOME/.ssh/deploy_key" >> "$GITHUB_ENV"
+
+      - name: Deploy selected images with Ansible
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: 'True'
+          ANSIBLE_LIMIT: ${{ env.DEPLOY_TARGET }}
+          BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-backend:${{ github.event.workflow_run.head_sha }}
+          FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-frontend:${{ github.event.workflow_run.head_sha }}-${{ env.DEPLOY_TARGET }}
+        run: |
+          ansible-playbook \
+            -i deploy-config/deploy/ansible/inventory.ini \
+            deploy-config/deploy/ansible/site.yml \
+            --limit "gobison-${ANSIBLE_LIMIT}" \
+            --vault-password-file "$RUNNER_TEMP/ansible-vault-password" \
+            --extra-vars "backend_image=$BACKEND_IMAGE frontend_image=$FRONTEND_IMAGE"

@@ -1,0 +1,7 @@
+---
+# Copy to group_vars/test/vault.yml, replace every value, then encrypt it.
+postgres_user: REPLACE_WITH_TEST_DATABASE_ROLE
+postgres_password: REPLACE_WITH_TEST_DATABASE_PASSWORD
+mail_password: REPLACE_WITH_TEST_SMTP_APP_PASSWORD
+ghcr_username: REPLACE_WITH_GITHUB_USERNAME
+ghcr_read_token: REPLACE_WITH_READ_PACKAGES_TOKEN

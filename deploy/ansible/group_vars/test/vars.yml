@@ -1,0 +1,12 @@
+---
+compose_project_name: gobison-test
+stack_directory: /opt/gobison/test
+apache_site_name: gobison-test-containers.conf
+domain_name: test.gobison.popicraft.net
+backend_host_port: 3001
+frontend_host_port: 8082
+postgres_db: gobison_test
+postgres_data_dir: /DockerContainers/gobison_test/postgres_Data
+postgres_storage_ready: false
+apache_tls_certificate_file: /etc/letsencrypt/live/popicraft.net-0001/fullchain.pem
+apache_tls_certificate_key_file: /etc/letsencrypt/live/popicraft.net-0001/privkey.pem

@@ -1,0 +1,510 @@
+---
+- name: Deploy GoBison containers
+  hosts: gobison
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Confirm the existing Docker Engine is reachable
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+      changed_when: false
+
+    - name: Confirm the Docker Compose v2 plugin is installed
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - version
+      changed_when: false
+
+    - name: Validate deployment inputs before changing the server
+      ansible.builtin.assert:
+        that:
+          - environment_name in ['production', 'test']
+          - backend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}$')
+          - frontend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}-(production|test)$')
+          - postgres_storage_ready | bool
+          - postgres_data_dir is match('^/DockerContainers/.+')
+          - postgres_user is defined and postgres_user | length > 0 and not postgres_user.startswith('REPLACE_')
+          - postgres_password is defined and postgres_password | length > 0 and not postgres_password.startswith('REPLACE_')
+          - mail_password is defined and mail_password | length > 0 and not mail_password.startswith('REPLACE_')
+          - ghcr_username is defined and ghcr_username | length > 0 and not ghcr_username.startswith('REPLACE_')
+          - ghcr_read_token is defined and ghcr_read_token | length > 0 and not ghcr_read_token.startswith('REPLACE_')
+          - (not apache_manage_vhost | bool) or apache_legacy_sites_reviewed | bool
+          - legacy_backend_services_reviewed | bool
+        fail_msg: >-
+          Deployment is not configured. Review the environment variables and encrypted vault,
+          verify the PostgreSQL data directory, and explicitly review the existing Apache sites.
+
+    - name: Check that the selected PostgreSQL data directory exists
+      ansible.builtin.stat:
+        path: "{{ postgres_data_dir }}"
+      register: postgres_data_directory
+
+    - name: Check the PostgreSQL data directory's cluster version
+      ansible.builtin.stat:
+        path: "{{ postgres_data_dir }}/PG_VERSION"
+      register: postgres_version_file
+
+    - name: Read the PostgreSQL data directory's cluster version
+      ansible.builtin.slurp:
+        src: "{{ postgres_data_dir }}/PG_VERSION"
+      register: postgres_version_contents
+      when: postgres_version_file.stat.exists
+
+    - name: Refuse to start against an absent or incompatible PostgreSQL cluster
+      ansible.builtin.assert:
+        that:
+          - postgres_data_directory.stat.exists
+          - postgres_data_directory.stat.isdir
+          - postgres_version_file.stat.exists
+          - postgres_version_contents.content | b64decode | trim == postgres_major_version | string
+        fail_msg: >-
+          {{ postgres_data_dir }} must already contain a verified PostgreSQL cluster at major
+          version {{ postgres_major_version }}. Back up and restore/migrate the existing database
+          before deployment; this playbook intentionally does not initialize or copy database data.
+
+    - name: Check the configured Apache certificate and key
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ apache_tls_certificate_file }}"
+        - "{{ apache_tls_certificate_key_file }}"
+        - "{{ apache_tls_options_file }}"
+      register: apache_tls_files
+      when: apache_manage_vhost | bool
+
+    - name: Require existing Apache TLS files
+      ansible.builtin.assert:
+        that: item.stat.exists
+        fail_msg: "Configured Apache TLS file does not exist: {{ item.item }}"
+      loop: "{{ apache_tls_files.results }}"
+      when: apache_manage_vhost | bool
+
+  tasks:
+    - name: Install the Docker SDK and Apache
+      ansible.builtin.apt:
+        name:
+          - python3-docker
+          - apache2
+        state: present
+        update_cache: true
+
+    - name: Ensure Docker is enabled and running
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create the application stack directory
+      ansible.builtin.file:
+        path: "{{ stack_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Check for an existing Compose environment for rollback
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/.env"
+      register: previous_stack_environment
+
+    - name: Check for the previous database password file
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/secrets/postgres_password"
+      register: previous_postgres_password
+
+    - name: Check for the previous mail password file
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/secrets/mail_password"
+      register: previous_mail_password
+
+    - name: Preserve the previous database password
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/secrets/postgres_password"
+        dest: "{{ stack_directory }}/postgres-password.rollback"
+        remote_src: true
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      when: previous_postgres_password.stat.exists
+
+    - name: Preserve the previous mail password
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/secrets/mail_password"
+        dest: "{{ stack_directory }}/mail-password.rollback"
+        remote_src: true
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      when: previous_mail_password.stat.exists
+
+    - name: Preserve the previous Compose environment
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/.env"
+        dest: "{{ stack_directory }}/.env.rollback"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: previous_stack_environment.stat.exists
+
+    - name: Check for an existing Compose definition for rollback
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/compose.yaml"
+      register: previous_compose_definition
+
+    - name: Preserve the previous Compose definition
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/compose.yaml"
+        dest: "{{ stack_directory }}/compose.rollback.yaml"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: previous_compose_definition.stat.exists
+
+    - name: Check for an existing managed Apache vhost
+      ansible.builtin.stat:
+        path: "/etc/apache2/sites-available/{{ apache_site_name }}"
+      register: previous_apache_vhost
+      when: apache_manage_vhost | bool
+
+    - name: Preserve the previous managed Apache vhost
+      ansible.builtin.copy:
+        src: "/etc/apache2/sites-available/{{ apache_site_name }}"
+        dest: "{{ stack_directory }}/apache-vhost.rollback"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when:
+        - apache_manage_vhost | bool
+        - previous_apache_vhost.stat.exists
+
+    - name: Install the Compose definition
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../compose.yaml"
+        dest: "{{ stack_directory }}/compose.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the protected Compose environment
+      ansible.builtin.template:
+        src: templates/environment.env.j2
+        dest: "{{ stack_directory }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Create the application secret directory
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/secrets"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install the database password secret
+      ansible.builtin.template:
+        src: templates/postgres-password.j2
+        dest: "{{ stack_directory }}/secrets/postgres_password"
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      no_log: true
+
+    - name: Install the mail password secret
+      ansible.builtin.template:
+        src: templates/mail-password.j2
+        dest: "{{ stack_directory }}/secrets/mail_password"
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      no_log: true
+
+    - name: Authenticate to GHCR to pull private images
+      community.docker.docker_login:
+        registry_url: ghcr.io
+        username: "{{ ghcr_username }}"
+        password: "{{ ghcr_read_token }}"
+        state: present
+      no_log: true
+
+    - name: Pull the exact application and database images before cutover
+      community.docker.docker_image:
+        name: "{{ item }}"
+        source: pull
+      loop:
+        - "{{ backend_image }}"
+        - "{{ frontend_image }}"
+        - "postgis/postgis:{{ postgis_tag }}"
+
+    - name: Check whether the legacy service units are present
+      ansible.builtin.service_facts:
+
+    - name: Switch from the legacy deployment to containers
+      block:
+        - name: Stop and disable reviewed legacy backend services
+          ansible.builtin.service:
+            name: "{{ item }}"
+            state: stopped
+            enabled: false
+          loop: "{{ legacy_backend_services }}"
+          when: item in ansible_facts.services
+
+        - name: Start the selected Compose stack and wait for healthy services
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            pull: never
+            state: present
+            wait: true
+            wait_timeout: 180
+
+        - name: Verify the frontend responds locally
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ frontend_host_port }}/"
+            status_code: 200
+            return_content: false
+          register: frontend_response
+          retries: 12
+          delay: 5
+          until: frontend_response.status == 200
+
+        - name: Enable the Apache proxy modules
+          ansible.builtin.command:
+            argv:
+              - a2enmod
+              - "{{ item }}"
+          loop:
+            - ssl
+            - proxy
+            - proxy_http
+            - headers
+          register: apache_modules
+          changed_when: "'Enabling module' in apache_modules.stdout"
+          when: apache_manage_vhost | bool
+
+        - name: Install the Apache container proxy vhost
+          ansible.builtin.template:
+            src: templates/apache-vhost.conf.j2
+            dest: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            owner: root
+            group: root
+            mode: "0644"
+          when: apache_manage_vhost | bool
+
+        - name: Enable the Apache container proxy vhost
+          ansible.builtin.command:
+            argv:
+              - a2ensite
+              - "{{ apache_site_name }}"
+          register: apache_site_enabled
+          changed_when: "'Enabling site' in apache_site_enabled.stdout"
+          when: apache_manage_vhost | bool
+
+        - name: Disable the reviewed legacy Apache vhosts
+          ansible.builtin.command:
+            argv:
+              - a2dissite
+              - "{{ item }}"
+          loop: "{{ apache_legacy_sites }}"
+          register: apache_legacy_site_disabled
+          changed_when: "'disabling site' in apache_legacy_site_disabled.stdout or 'To activate the new configuration' in apache_legacy_site_disabled.stdout"
+          when: apache_manage_vhost | bool
+
+        - name: Validate the Apache configuration
+          ansible.builtin.command:
+            argv:
+              - apache2ctl
+              - configtest
+          changed_when: false
+          when: apache_manage_vhost | bool
+
+        - name: Reload Apache after successful configuration validation
+          ansible.builtin.service:
+            name: apache2
+            state: reloaded
+          when: apache_manage_vhost | bool
+
+      rescue:
+        - name: Restore the previous Compose environment when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/.env.rollback"
+            dest: "{{ stack_directory }}/.env"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0600"
+          when: previous_stack_environment.stat.exists
+
+        - name: Restore the previous Compose definition when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/compose.rollback.yaml"
+            dest: "{{ stack_directory }}/compose.yaml"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_compose_definition.stat.exists
+
+        - name: Restore the previous database password when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/postgres-password.rollback"
+            dest: "{{ stack_directory }}/secrets/postgres_password"
+            remote_src: true
+            owner: "10001"
+            group: "10001"
+            mode: "0400"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_postgres_password.stat.exists
+
+        - name: Restore the previous mail password when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/mail-password.rollback"
+            dest: "{{ stack_directory }}/secrets/mail_password"
+            remote_src: true
+            owner: "10001"
+            group: "10001"
+            mode: "0400"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_mail_password.stat.exists
+
+        - name: Restore the previous Apache vhost file when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/apache-vhost.rollback"
+            dest: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - apache_manage_vhost | bool
+            - previous_stack_environment.stat.exists
+            - previous_apache_vhost.stat.exists
+
+        - name: Remove a newly created Apache vhost during first-deploy rollback
+          ansible.builtin.file:
+            path: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            state: absent
+          when:
+            - apache_manage_vhost | bool
+            - not previous_stack_environment.stat.exists
+            - not previous_apache_vhost.stat.exists
+
+        - name: Disable the container vhost during rollback
+          ansible.builtin.command:
+            argv:
+              - a2dissite
+              - "{{ apache_site_name }}"
+          register: rollback_container_site
+          changed_when: false
+          failed_when: false
+          when:
+            - apache_manage_vhost | bool
+            - not previous_stack_environment.stat.exists
+
+        - name: Restore reviewed legacy Apache vhosts during rollback
+          ansible.builtin.command:
+            argv:
+              - a2ensite
+              - "{{ item }}"
+          loop: "{{ apache_legacy_sites }}"
+          failed_when: false
+          when:
+            - apache_manage_vhost | bool
+            - not previous_stack_environment.stat.exists
+
+        - name: Check whether the restored Apache configuration is valid
+          ansible.builtin.command:
+            argv:
+              - apache2ctl
+              - configtest
+          register: rollback_apache_config
+          changed_when: false
+          failed_when: false
+          when: apache_manage_vhost | bool
+
+        - name: Reload Apache if the rollback configuration is valid
+          ansible.builtin.service:
+            name: apache2
+            state: reloaded
+          when:
+            - apache_manage_vhost | bool
+            - rollback_apache_config.rc == 0
+
+        - name: Stop the failed container stack during rollback
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            state: absent
+          failed_when: false
+          when: not previous_stack_environment.stat.exists
+
+        - name: Restore the previous healthy Compose stack
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            pull: never
+            state: present
+            wait: true
+            wait_timeout: 180
+          when: previous_stack_environment.stat.exists
+
+        - name: Restore reviewed legacy backend services during rollback
+          ansible.builtin.service:
+            name: "{{ item }}"
+            state: started
+            enabled: true
+          loop: "{{ legacy_backend_services }}"
+          when:
+            - not previous_stack_environment.stat.exists
+            - item in ansible_facts.services
+
+        - name: Report that cutover failed and rollback was attempted
+          ansible.builtin.fail:
+            msg: >-
+              Container cutover failed. Ansible attempted to restore the reviewed Apache sites
+              and systemd backend services; inspect the preceding errors and server state.
+
+    - name: Remove the previous Compose environment backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/.env.rollback"
+        state: absent
+
+    - name: Remove the previous Compose definition backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/compose.rollback.yaml"
+        state: absent
+
+    - name: Remove the previous database password backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/postgres-password.rollback"
+        state: absent
+
+    - name: Remove the previous mail password backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/mail-password.rollback"
+        state: absent
+
+    - name: Remove the previous Apache vhost backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/apache-vhost.rollback"
+        state: absent
+      when: apache_manage_vhost | bool
