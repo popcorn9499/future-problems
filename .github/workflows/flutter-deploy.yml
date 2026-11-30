@@ -1,4 +1,4 @@
-name: Backend Deploy
+name: Flutter Deploy Web
 
 on:
   workflow_run:
@@ -46,16 +46,10 @@ jobs:
 
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
 
-  backend-deploy:
+  flutter-deploy:
     needs: ci-gate
     if: ${{ needs.ci-gate.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
-
-    env:
-      SUPABASE_DB_URL: jdbc:postgresql://localhost:5432/gobison_test
-      SUPABASE_DB_USERNAME: ci_user
-      SUPABASE_DB_PASSWORD: ci_password
-      SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
 
     steps:
       - name: Download project code
@@ -63,42 +57,35 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
-          distribution: temurin
-          java-version: '21'
+          flutter-version: '3.47.7'
+          channel: stable
 
-      - name: Build backend
-        working-directory: backend
-        run: bash mvnw --batch-mode clean package -DskipTests
+      - name: Install dependencies
+        working-directory: frontend
+        run: flutter pub get
 
-      - name: Upload backend test reports
-        if: always()
+      - name: Build web release
+        working-directory: frontend
+        env:
+          API_BASE_URL: ${{ github.event.workflow_run.head_branch == 'dev' && 'https://test.gobison.popicraft.net' || 'https://gobison.popicraft.net' }}
+        run: flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Upload web build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-reports
-          path: backend/target/surefire-reports/
-          if-no-files-found: warn
-
-      - name: Upload compiled jar artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-jar
-          path: backend/target/*.jar
+          name: web-build
+          path: frontend/build/web/
           if-no-files-found: error
 
-      - name: Deploy Backend to Webserver via Rsync
+      - name: Deploy to Webserver via Rsync
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_DIR: ${{ github.event.workflow_run.head_branch == 'dev' && '/home/deploybot/gobison-backend-test' || '/home/deploybot/gobison-backend' }}
-          SERVICE: ${{ github.event.workflow_run.head_branch == 'dev' && 'gobison-backend-test.service' || 'gobison-backend.service' }}
+          WEB_DEPLOY_PATH: ${{ github.event.workflow_run.head_branch == 'dev' && '/var/www/gobison-test/' || '/var/www/gobison/' }}
         run: |
           echo "$SSH_KEY" > private_key
           chmod 600 private_key
           trap 'rm -f private_key' EXIT
-
-          ssh -p2525 -i private_key -o StrictHostKeyChecking=no deploybot@popicraft.net "mkdir -p '$DEPLOY_DIR'"
-          rsync -avz -e "ssh -p2525 -i private_key -o StrictHostKeyChecking=no" backend/target/backend-0.0.1-SNAPSHOT.jar "deploybot@popicraft.net:$DEPLOY_DIR/backend.jar"
-          echo "Running remotely: sudo -n systemctl restart '$SERVICE'"
-          ssh -p2525 -i private_key -o StrictHostKeyChecking=no deploybot@popicraft.net "sudo -n systemctl restart '$SERVICE'"
+          rsync -avz -e "ssh -p2525 -i private_key -o StrictHostKeyChecking=no" frontend/build/web/ "deploybot@popicraft.net:$WEB_DEPLOY_PATH"
