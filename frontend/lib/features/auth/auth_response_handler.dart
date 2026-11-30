@@ -1,4 +1,8 @@
 class AuthResponseHandler {
+  static const supportEmail = 'gobison.uofm@gmail.com';
+  static const deactivatedAccountMessage =
+      'This account has been deactivated. Please contact support for assistance.';
+
   static String handleLoginError(int statusCode) {
     switch (statusCode) {
       case 503:
@@ -8,7 +12,7 @@ class AuthResponseHandler {
       case 401:
         return 'Invalid email or password.';
       case 403:
-        return 'This account has been deleted. Contact support to reactivate account.';
+        return deactivatedAccountMessage;
       case 429:
         return 'Too many login attempts. Please try again later.';
       case 500:
@@ -40,7 +44,7 @@ class AuthResponseHandler {
       case 400:
         return 'Verification code is missing or malformed.';
       case 401:
-        return 'User is not authenticated or the authentication token is invalid.';
+        return 'Your session has expired. Sign in again to verify your email.';
       case 409:
         return 'The user\'s university email has already been verified.';
       case 422:

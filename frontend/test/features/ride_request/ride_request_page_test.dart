@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gobison/core/widgets/pickup_map_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -69,7 +71,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> submitRideWithClient(WidgetTester tester, http.Client client) async {
+  Future<void> submitRideWithClient(
+    WidgetTester tester,
+    http.Client client, {
+    bool pickLocation = false,
+  }) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -83,7 +89,43 @@ void main() {
         ),
       ),
     );
-    await enterRequiredFields(tester);
+    if (pickLocation) {
+      await tester.enterText(find.byType(TextFormField).first, 'Winnipeg');
+      final pick = find.descendant(
+        of: find.byType(TextFormField).at(1),
+        matching: find.byTooltip('Pick on map'),
+      );
+      await tester.ensureVisible(pick);
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(FlutterMap)).width, 680);
+      await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Street Address *'), findsOneWidget);
+
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Use this location')).onPressed, isNull);
+      await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Use this location'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pickup label'), findsOneWidget);
+      await tester.tap(find.text('Use street address'));
+      await tester.pumpAndSettle();
+      expect(find.text('Street Address *'), findsOneWidget);
+
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Use this location'));
+      await tester.pumpAndSettle();
+    } else {
+      await enterRequiredFields(tester);
+    }
     await tester.ensureVisible(find.text('Select time'));
     await tester.tap(find.text('Select time'));
     await tester.pumpAndSettle();
@@ -98,6 +140,44 @@ void main() {
   }
 
   group('RideRequestPage', () {
+    testWidgets('pickup map actions fit on a narrow screen', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: PickupMapDialog()));
+      await tester.pumpAndSettle();
+
+      final map = find.byType(FlutterMap);
+      expect(tester.getSize(map).width, lessThan(360));
+      await tester.tapAt(tester.getCenter(map));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      expect(find.text('Use this location').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('submits a map pickup with no label', (tester) async {
+      final writes = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        writes.add(body);
+        return http.Response(jsonEncode({
+          ...body,
+          'requestId': 'ride123',
+          'userId': testUserId,
+          'streetAddress': 'Pinned pickup',
+        }), 201);
+      });
+
+      await submitRideWithClient(tester, client, pickLocation: true);
+
+      expect(writes.single['streetAddress'], isEmpty);
+      final location = writes.single['location'] as Map<String, dynamic>;
+      expect(location['latitude'], closeTo(49.8951, 0.001));
+      expect(location['longitude'], closeTo(-97.1384, 0.001));
+      expect(find.text('Street Address *'), findsOneWidget);
+    });
+
     testWidgets('displays the ride request page and form fields', (WidgetTester tester) async {
       await tester.pumpWidget(createTestWidget());
 
@@ -108,8 +188,8 @@ void main() {
       expect(find.text('City *'), findsOneWidget);
       expect(find.text('Street Address *'), findsOneWidget);
       expect(find.text('Ride Type *'), findsOneWidget);
-      expect(find.text('Arriving at Campus'), findsOneWidget);
-      expect(find.text('Desired campus arrival time *'), findsOneWidget);
+      expect(find.text('To campus'), findsOneWidget);
+      expect(find.text('Arrive at campus by *'), findsOneWidget);
       expect(find.text('Select time'), findsOneWidget);
       expect(find.text('Days of the week *'), findsOneWidget);
       expect(find.text('Additional Description'), findsOneWidget);
@@ -386,7 +466,7 @@ void main() {
       testWidgets('allows selecting a departure time', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Departing from Campus');
+        await selectRideType(tester, 'From campus');
 
         await selectTime(tester);
         await confirmTimePicker(tester);
@@ -397,7 +477,7 @@ void main() {
       testWidgets('allows selecting both round trip times', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Round Trip');
+        await selectRideType(tester, 'Round trip');
 
         expect(find.text('Select time'), findsNWidgets(2));
 
@@ -416,7 +496,7 @@ void main() {
         WidgetTester tester
       ) async {
         await tester.pumpWidget(createTestWidget());
-        await selectRideType(tester, 'Round Trip');
+        await selectRideType(tester, 'Round trip');
         await enterRequiredFields(tester);
         final mondayChip = find.widgetWithText(FilterChip, 'Mon');
         await tester.ensureVisible(mondayChip);
@@ -458,7 +538,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
 
         expect(
-          find.text('Departure time must be after arrival time.'),
+          find.text('Your campus departure must be after your campus arrival.'),
           findsOneWidget,
         );
       },);
@@ -484,7 +564,7 @@ void main() {
         await tester.tap(submitButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Please select an arrival time.'), findsOneWidget);
+        expect(find.text('Choose when you need to arrive at campus.'), findsOneWidget);
       });
 
       testWidgets('shows validation message when departure time is not selected', (
@@ -492,7 +572,7 @@ void main() {
       ) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Departing from Campus');
+        await selectRideType(tester, 'From campus');
 
         await enterRequiredFields(tester);
 
@@ -508,13 +588,13 @@ void main() {
         await tester.tap(submitButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Please select a departure time.'), findsOneWidget);
+        expect(find.text('Choose when you want to leave campus.'), findsOneWidget);
       });
 
       testWidgets('requires both times for round trip', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Round Trip');
+        await selectRideType(tester, 'Round trip');
 
         await enterRequiredFields(tester);
 
@@ -530,7 +610,7 @@ void main() {
         await tester.tap(submitButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Please select an arrival time.'), findsOneWidget);
+        expect(find.text('Choose when you need to arrive at campus.'), findsOneWidget);
       });
 
       testWidgets('validates departure time after arrival time is selected', (
@@ -538,7 +618,7 @@ void main() {
       ) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Round Trip');
+        await selectRideType(tester, 'Round trip');
 
         await enterRequiredFields(tester);
 
@@ -557,7 +637,7 @@ void main() {
         await tester.tap(submitButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Please select a departure time.'), findsOneWidget);
+        expect(find.text('Choose when you want to leave campus.'), findsOneWidget);
       });
     });
     testWidgets('reset clears selected arrival time', (WidgetTester tester) async {
@@ -571,13 +651,13 @@ void main() {
       await tapReset(tester);
 
       expect(find.text('Select time'), findsOneWidget);
-      expect(find.text('Arriving at Campus'), findsOneWidget);
+      expect(find.text('To campus'), findsOneWidget);
     });
 
     testWidgets('reset clears both round trip times and ride type', (WidgetTester tester) async {
       await tester.pumpWidget(createTestWidget());
 
-      await selectRideType(tester, 'Round Trip');
+      await selectRideType(tester, 'Round trip');
       await selectTime(tester, index: 0);
       await confirmTimePicker(tester);
       await selectTime(tester, index: 0);
@@ -587,10 +667,10 @@ void main() {
 
       await tapReset(tester);
 
-      expect(find.text('Arriving at Campus'), findsOneWidget);
+      expect(find.text('To campus'), findsOneWidget);
       expect(find.text('Select time'), findsOneWidget);
-      expect(find.text('Campus arrival time *'), findsNothing);
-      expect(find.text('Campus departure time *'), findsNothing);
+      expect(find.text('Arrive at campus by *'), findsOneWidget);
+      expect(find.text('Leave campus at *'), findsNothing);
     });
 
     testWidgets('reset clears validation errors', (WidgetTester tester) async {
@@ -614,10 +694,10 @@ void main() {
       testWidgets('defaults to arriving ride type', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        expect(find.text('Desired campus arrival time *'), findsOneWidget);
+        expect(find.text('Arrive at campus by *'), findsOneWidget);
         expect(find.text('Select time'), findsOneWidget);
 
-        expect(find.text('Desired campus departure time *'), findsNothing);
+        expect(find.text('Leave campus at *'), findsNothing);
       });
 
       testWidgets('displays departure time selector when departing is selected', (
@@ -625,11 +705,11 @@ void main() {
       ) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Departing from Campus');
+        await selectRideType(tester, 'From campus');
 
-        expect(find.text('Desired campus departure time *'), findsOneWidget);
+        expect(find.text('Leave campus at *'), findsOneWidget);
 
-        expect(find.text('Desired campus arrival time *'), findsNothing);
+        expect(find.text('Arrive at campus by *'), findsNothing);
 
         expect(find.text('Select time'), findsOneWidget);
       });
@@ -637,10 +717,10 @@ void main() {
       testWidgets('displays both time selectors for round trip', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Round Trip');
+        await selectRideType(tester, 'Round trip');
 
-        expect(find.text('Campus arrival time *'), findsOneWidget);
-        expect(find.text('Campus departure time *'), findsOneWidget);
+        expect(find.text('Arrive at campus by *'), findsOneWidget);
+        expect(find.text('Leave campus at *'), findsOneWidget);
 
         expect(find.text('Select time'), findsNWidgets(2));
       });
@@ -648,17 +728,17 @@ void main() {
       testWidgets('clears departure time when switching to arriving', (WidgetTester tester) async {
         await tester.pumpWidget(createTestWidget());
 
-        await selectRideType(tester, 'Departing from Campus');
+        await selectRideType(tester, 'From campus');
 
         await selectTime(tester);
         await confirmTimePicker(tester);
 
-        await selectRideType(tester, 'Arriving at Campus');
+        await selectRideType(tester, 'To campus');
 
-        expect(find.text('Desired campus arrival time *'), findsOneWidget);
+        expect(find.text('Arrive at campus by *'), findsOneWidget);
 
         expect(find.text('Select time'), findsOneWidget);
-        expect(find.text('Desired campus departure time *'), findsNothing);
+        expect(find.text('Leave campus at *'), findsNothing);
       });
 
       testWidgets('clears arrival time when switching to departing', (WidgetTester tester) async {
@@ -667,13 +747,13 @@ void main() {
         await selectTime(tester);
         await confirmTimePicker(tester);
 
-        await selectRideType(tester, 'Departing from Campus');
+        await selectRideType(tester, 'From campus');
 
-        expect(find.text('Desired campus departure time *'), findsOneWidget);
+        expect(find.text('Leave campus at *'), findsOneWidget);
 
         expect(find.text('Select time'), findsOneWidget);
 
-        expect(find.text('Desired campus arrival time *'), findsNothing);
+        expect(find.text('Arrive at campus by *'), findsNothing);
       });
     });
 

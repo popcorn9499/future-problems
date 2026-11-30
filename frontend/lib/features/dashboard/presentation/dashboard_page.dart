@@ -6,11 +6,15 @@ import '../../../core/models/user.dart';
 import '../../../core/models/user_profile.dart';
 import '../../../core/models/ride_agreement.dart';
 import '../../../core/services/session_service.dart';
+import '../../../core/navigation/tab_refresh.dart';
 import '../../ride_request/presentation/edit_ride_request_dialog.dart';
 import '../../ride_offer/ride_offer_service.dart';
 import '../../ride_request/ride_request_service.dart';
+import '../../profile/presentation/profile_popup.dart';
+import '../../profile/profile_service.dart';
 import '../dashboard_controller.dart';
 import '../dashboard_service.dart';
+
 
 const List<(String, String)> _weekdays = [
   ('MONDAY', 'M'),
@@ -33,12 +37,15 @@ class DashboardPage extends StatefulWidget {
     this.dashboardService,
     this.rideRequestService,
     this.rideOfferService,
+    this.profileService,
+
   });
 
   final User user;
   final DashboardService? dashboardService;
   final RideRequestService? rideRequestService;
   final RideOfferService? rideOfferService;
+  final ProfileService? profileService;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -52,19 +59,28 @@ class _DashboardPageState extends State<DashboardPage> {
   TicketFilter _kind = TicketFilter.all;
   late final _requests = widget.rideRequestService ?? RideRequestService();
   late final _offers = widget.rideOfferService ?? RideOfferService();
+  late final _profiles = widget.profileService ?? ProfileService();
+
   bool _busy = false;
 
-  @override
+    @override
   void initState() {
     super.initState();
 
     _dashboardService = widget.dashboardService ?? DashboardService();
     _dashboardController = DashboardController(_dashboardService);
     _dashboardController.loadAgreements();
+    TabRefresh.dashboard.addListener(_reloadAgreements);
   }
+
+  void _reloadAgreements() => _dashboardController.loadAgreements();
+  
+  void _showProfile(AgreementMember member) =>
+    showProfilePopup(context, member: member, currentUserId: widget.user.id, service: _profiles);
 
   @override
   void dispose() {
+    TabRefresh.dashboard.removeListener(_reloadAgreements);
     _dashboardController.dispose();
     super.dispose();
   }
@@ -96,12 +112,12 @@ class _DashboardPageState extends State<DashboardPage> {
     }).toList();
   }
 
-  Future<bool> _cancelOnServer(RideAgreement ride, {bool confirmed = false}) async {
+  Future<bool> _cancelOnServer(RideAgreement ride) async {
     if (ride.listingType == 'OFFER') {
-      final result = await _offers.cancelRideOffer(ride.listingId, confirmParticipants: confirmed);
+      final result = await _offers.cancelRideOffer(ride.listingId, confirmParticipants: true);
       return result == RideOfferCancellationResult.cancelled;
     }
-    final result = await _requests.cancelRideRequest(ride.listingId, confirmParticipants: confirmed);
+    final result = await _requests.cancelRideRequest(ride.listingId, confirmParticipants: true);
     return result == RideRequestCancellationResult.cancelled;
   }
 
@@ -110,25 +126,29 @@ class _DashboardPageState extends State<DashboardPage> {
     setState(() => _busy = true);
     final kind = ride.listingType == 'OFFER' ? 'offer' : 'request';
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(
+            ride.roundTripId == null ? 'Cancel $kind?' : 'Cancel both legs?',
+          ),
+          content: const Text('Anyone who joined will lose this ride arrangement.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Keep ride'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Yes, cancel'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
       final cancelled = await _cancelOnServer(ride);
       if (!mounted) return;
-      if (!cancelled) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text(ride.roundTripId == null ? 'Cancel $kind?' : 'Cancel both legs?'),
-            content: const Text('Other people have joined this ride. Cancel it for everyone?'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep ride')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Yes, cancel')),
-            ],
-          ),
-        );
-        if (!mounted || confirmed != true) return;
-        final accepted = await _cancelOnServer(ride, confirmed: true);
-        if (!mounted) return;
-        if (!accepted) throw StateError('Cancellation was not confirmed');
-      }
+      if (!cancelled) throw StateError('Cancellation was not confirmed');
       await _dashboardController.loadAgreements();
       if (!mounted) return;
       final suffix = _dashboardController.errorMessage == null ? '' : ' Pull to refresh your dashboard.';
@@ -354,12 +374,28 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: AppColors.background,
-      child: ListenableBuilder(
-        listenable: _dashboardController,
-        builder: (context, child) => _buildBody(),
+      child: _MemberTapScope(
+        onTap: _showProfile,
+        child: ListenableBuilder(
+          listenable: _dashboardController,
+          builder: (context, child) => _buildBody(),
+        ),
       ),
     );
   }
+}
+
+class _MemberTapScope extends InheritedWidget {
+  const _MemberTapScope({required this.onTap, required super.child});
+
+  final ValueChanged<AgreementMember> onTap;
+
+  static ValueChanged<AgreementMember>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_MemberTapScope>()?.onTap;
+
+  @override
+  bool updateShouldNotify(_MemberTapScope oldWidget) =>
+      onTap != oldWidget.onTap;
 }
 
 class _RoundTripGroup extends StatelessWidget {
@@ -774,8 +810,8 @@ class _RideTime extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = agreement.rideType == 'ARRIVAL'
-        ? 'ARRIVAL TIME'
-        : 'DEPARTURE TIME';
+        ? 'Arrive at campus by'
+        : 'Leave campus at';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -1081,7 +1117,9 @@ class _MemberChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final onTap = _MemberTapScope.maybeOf(context);
+
+    final chip = Container(
       padding: const EdgeInsets.fromLTRB(5, 5, 10, 5),
       decoration: BoxDecoration(
         color: AppColors.background,
@@ -1156,6 +1194,21 @@ class _MemberChip extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+
+    if (onTap == null) return chip;
+
+    return Semantics(
+      button: true,
+      label: 'View ${member.fullName}\'s profile',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onTap(member),
+          child: chip,
+        ),
       ),
     );
   }

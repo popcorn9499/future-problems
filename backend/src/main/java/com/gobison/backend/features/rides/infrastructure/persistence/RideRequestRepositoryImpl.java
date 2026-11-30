@@ -22,6 +22,15 @@ import java.util.UUID;
 @Repository
 public class RideRequestRepositoryImpl implements RideRequestRepository {
 
+    @Override
+    @Transactional
+    public void cancelOpenForOwner(String ownerEmail) {
+        entityManager.createQuery("""
+                UPDATE RideRequestEntity ride SET ride.status = 'CANCELLED'
+                WHERE ride.userEmail = :ownerEmail AND ride.status = 'OPEN'
+                """).setParameter("ownerEmail", ownerEmail).executeUpdate();
+    }
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -198,11 +207,11 @@ public class RideRequestRepositoryImpl implements RideRequestRepository {
         }
 
         if (departureTime != null) {
-            predicates.add(cb.equal(root.get("departureTime"), departureTime));
+            predicates.add(withinTimeWindow(cb, root.get("departureTime"), departureTime));
         }
 
         if (arrivalTime != null) {
-            predicates.add(cb.equal(root.get("arrivalTime"), arrivalTime));
+            predicates.add(withinTimeWindow(cb, root.get("arrivalTime"), arrivalTime));
         }
 
         query.where(predicates.toArray(new Predicate[0]));
@@ -212,5 +221,16 @@ public class RideRequestRepositoryImpl implements RideRequestRepository {
                 .stream()
                 .map(RideRequestEntity::toDomain)
                 .toList();
+    }
+
+    private static Predicate withinTimeWindow(
+            CriteriaBuilder builder, Path<LocalTime> field, LocalTime selectedTime) {
+        var window = RideTimeWindow.around(selectedTime);
+        if (window.crossesMidnight()) {
+            return builder.or(
+                    builder.greaterThanOrEqualTo(field, window.start()),
+                    builder.lessThanOrEqualTo(field, window.end()));
+        }
+        return builder.between(field, window.start(), window.end());
     }
 }
