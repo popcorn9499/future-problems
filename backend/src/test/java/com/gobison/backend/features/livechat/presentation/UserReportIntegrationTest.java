@@ -121,14 +121,30 @@ class UserReportIntegrationTest {
     }
 
     @Test
-    void rejectsUnknownCategoryBlankAndOversizedDescription() throws Exception {
+    void rejectsUnknownCategoryAndOversizedDescription() throws Exception {
         mvc.perform(report("UNKNOWN", "Test description", null).with(user(reporter)))
-                .andExpect(status().isBadRequest());
-        mvc.perform(report("SPAM", "   ", null).with(user(reporter)))
                 .andExpect(status().isBadRequest());
         mvc.perform(report("SPAM", "x".repeat(1001), null).with(user(reporter)))
                 .andExpect(status().isBadRequest());
         assertNoReport();
+    }
+
+    @Test
+    void retriesWithoutDetailsSaveOneReport() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String omitted = """
+                {"category":"SPAM","requestId":"%s"}
+                """.formatted(requestId);
+        String blank = """
+                {"category":"SPAM","description":"   ","requestId":"%s"}
+                """.formatted(requestId);
+        for (String body : List.of(omitted, blank)) {
+            mvc.perform(post(url + "/reports").with(user(reporter))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated());
+        }
+        assertEquals(List.of(""), jdbc.queryForList(
+                "SELECT description FROM user_reports WHERE conversation_id = ?", String.class, conversationId));
     }
 
     private MockHttpServletRequestBuilder report(String category, String description, Long agreementId) {

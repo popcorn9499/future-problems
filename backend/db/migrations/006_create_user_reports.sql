@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.user_reports (
     reported_email varchar(254) NOT NULL REFERENCES public.users(email) ON DELETE CASCADE,
     agreement_id bigint REFERENCES public.ride_agreements(agreement_id) ON DELETE SET NULL,
     category varchar(32) NOT NULL CHECK (category IN ('HARASSMENT', 'UNSAFE_BEHAVIOR', 'SPAM', 'OTHER')),
-    description varchar(1000) NOT NULL CHECK (btrim(description) <> ''),
+    description varchar(1000) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (reporter_email, request_id),
     CHECK (reporter_email <> reported_email)

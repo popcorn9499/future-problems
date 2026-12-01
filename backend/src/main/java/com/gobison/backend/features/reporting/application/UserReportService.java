@@ -34,8 +34,8 @@ public class UserReportService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a report category.");
         }
         String details = description == null ? "" : description.strip();
-        if (details.isEmpty() || details.codePointCount(0, details.length()) > 1000) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter 1 to 1000 characters of detail.");
+        if (details.codePointCount(0, details.length()) > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use 1,000 characters or fewer.");
         }
 
         var report = new UserReport(requestId == null ? UUID.randomUUID() : requestId,
