@@ -8,6 +8,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../messaging_controller.dart';
 import '../models/chat_message.dart';
 import '../models/conversation.dart';
+import 'report_user_dialog.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({
@@ -93,6 +94,22 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _reportUser() async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ReportUserDialog(
+        conversation: widget.conversation,
+        controller: widget.controller,
+      ),
+    );
+    if (mounted && submitted == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Report submitted.')),
+      );
+    }
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
@@ -125,6 +142,11 @@ class _ChatPageState extends State<ChatPage> {
           foregroundColor: AppColors.textPrimary,
           surfaceTintColor: Colors.transparent,
           actions: [
+            IconButton(
+              tooltip: 'Report user',
+              onPressed: widget.controller.usingMockData ? null : _reportUser,
+              icon: const Icon(Icons.flag_outlined),
+            ),
             IconButton(
               tooltip: 'Refresh conversation',
               onPressed:
