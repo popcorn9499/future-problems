@@ -1,6 +1,7 @@
 package com.gobison.backend.features.reporting.application;
 
 import com.gobison.backend.features.reporting.domain.ReportRide;
+import com.gobison.backend.features.reporting.domain.PassengerReport;
 import com.gobison.backend.features.reporting.domain.UserReport;
 import com.gobison.backend.features.reporting.infrastructure.persistence.UserReportRepository;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import java.util.UUID;
 @Service
 public class UserReportService {
     private static final Set<String> CATEGORIES = Set.of("HARASSMENT", "UNSAFE_BEHAVIOR", "SPAM", "OTHER");
+    private static final Set<String> RIDE_CATEGORIES = Set.of("NO_SHOW", "INAPPROPRIATE_BEHAVIOR", "OTHER");
     private final UserReportRepository reports;
 
     public UserReportService(UserReportRepository reports) {
@@ -34,9 +36,7 @@ public class UserReportService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a report category.");
         }
         String details = description == null ? "" : description.strip();
-        if (details.codePointCount(0, details.length()) > 1000) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use 1,000 characters or fewer.");
-        }
+        validateDescription(details);
 
         var report = new UserReport(requestId == null ? UUID.randomUUID() : requestId,
                 conversationId, reporter, reported, category, details, agreementId);
@@ -54,5 +54,40 @@ public class UserReportService {
     private String otherParticipant(String reporter, String conversationId) {
         return reports.otherParticipant(reporter, conversationId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation unavailable."));
+    }
+
+    @Transactional
+    public void submitRide(PassengerReport report, boolean incidentConfirmed) {
+        if (report.requestId() == null || report.listingId() == null || report.rideDate() == null
+                || report.reportedEmail() == null || report.reportedEmail().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing ride report information.");
+        }
+        if (report.category() == null || !RIDE_CATEGORIES.contains(report.category())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a ride report category.");
+        }
+        if (!incidentConfirmed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm the ride took place or the passenger did not show up.");
+        }
+        validateDescription(report.description());
+        if (reports.insertRideIfEligible(report)) {
+            return;
+        }
+        var existing = reports.matchesExistingRideRequest(report);
+        if (existing.isPresent()) {
+            if (existing.get()) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID has already been used.");
+        }
+        if (!reports.hasDriverAndPassenger(report.agreementId(), report.reporterEmail(), report.reportedEmail())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride unavailable.");
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a past ride you shared on that date.");
+    }
+
+    private void validateDescription(String details) {
+        if (details.codePointCount(0, details.length()) > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use 1,000 characters or fewer.");
+        }
     }
 }
