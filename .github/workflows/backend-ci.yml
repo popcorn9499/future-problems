@@ -39,6 +39,10 @@ jobs:
               with:
                 distribution: temurin
                 java-version: '21'
+                
+            - name: Run PMD Analysis
+              working-directory: backend
+              run: ./mvnw -B clean compile org.apache.maven.plugins:maven-pmd-plugin:3.28.0:pmd
             
             - name: Build and test backend
               working-directory: backend
