@@ -123,15 +123,16 @@ public class UserReportRepository {
     public boolean insertRideIfEligible(PassengerReport report) {
         String sql = """
                 WITH listings AS NOT MATERIALIZED (
-                    SELECT 'OFFER' AS kind, offer_id AS id, round_trip_id, ride_type, user_email,
+                    SELECT 'OFFER' AS kind, offer_id AS id, round_trip_id, ride_type, user_email, status, cancelled_at,
                         CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END AS leg_time
                     FROM ride_offers
                     UNION ALL
-                    SELECT 'REQUEST', request_id, round_trip_id, ride_type, user_email,
+                    SELECT 'REQUEST', request_id, round_trip_id, ride_type, user_email, status, cancelled_at,
                         CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END
                     FROM ride_requests
                 ), selected AS (
                     SELECT a.agreement_id, a.created_at, anchor.kind, anchor.user_email AS owner,
+                        leg.status, leg.cancelled_at,
                         leg.id, (CAST(:rideDate AS date) + leg.leg_time) AT TIME ZONE 'America/Winnipeg' AS scheduled_at
                     FROM ride_agreements a
                     JOIN listings anchor ON (anchor.kind = 'OFFER' AND anchor.id = a.offer_id)
@@ -161,6 +162,7 @@ public class UserReportRepository {
                   AND (d.user_email IS NOT NULL OR (s.kind = 'OFFER' AND s.owner = :reporter))
                   AND (p.user_email IS NOT NULL OR (s.kind = 'REQUEST' AND s.owner = :reported))
                   AND s.scheduled_at BETWEEN s.created_at AND CURRENT_TIMESTAMP
+                  AND (s.status <> 'CANCELLED' OR s.scheduled_at < s.cancelled_at)
                 ON CONFLICT (reporter_email, request_id) DO NOTHING
                 """;
         return jdbc.update(sql, parameters(report)) == 1;

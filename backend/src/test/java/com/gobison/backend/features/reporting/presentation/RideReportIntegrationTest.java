@@ -39,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 @Sql({"/ci_ride_agreements_schema.sql", "file:db/migrations/006_create_user_reports.sql",
-        "file:db/migrations/007_allow_ride_reports.sql"})
+        "file:db/migrations/007_allow_ride_reports.sql",
+        "file:db/migrations/008_record_ride_cancellation_time.sql"})
 class RideReportIntegrationTest {
     private static final LocalDate MONDAY = LocalDate.of(2024, 1, 8);
 
@@ -186,6 +187,52 @@ class RideReportIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(chat)))
                 .andExpect(status().isCreated());
         mvc.perform(submit(ride).with(user(driver))).andExpect(status().isConflict());
+        assertEquals(1, reportCount());
+    }
+
+    @Test
+    void onlyOfferOccurrencesBeforeCancellationCanBeReported() throws Exception {
+        jdbc.update("UPDATE ride_offers SET status = 'CANCELLED' WHERE offer_id = ?", listingId);
+        assertEquals(Boolean.TRUE, jdbc.queryForObject(
+                "SELECT cancelled_at IS NOT NULL FROM ride_offers WHERE offer_id = ?", Boolean.class, listingId));
+        jdbc.update("""
+                UPDATE ride_offers SET cancelled_at = TIMESTAMPTZ '2024-01-08 08:30:00 America/Winnipeg'
+                WHERE offer_id = ?
+                """, listingId);
+
+        var earlier = report();
+        earlier.put("rideDate", MONDAY.minusWeeks(1).toString());
+        mvc.perform(submit(earlier).with(user(driver))).andExpect(status().isCreated());
+
+        for (var date : List.of(MONDAY, MONDAY.plusWeeks(1))) {
+            var body = report();
+            body.put("rideDate", date.toString());
+            mvc.perform(submit(body).with(user(driver))).andExpect(status().isBadRequest());
+        }
+        assertEquals(1, reportCount());
+    }
+
+    @Test
+    void unknownCancellationTimeBlocksOnlyTheCancelledLeg() throws Exception {
+        UUID cancelledReturn = data.insertOffer(driver, "Winnipeg", "DEPARTURE", null, LocalTime.of(17, 0),
+                "CANCELLED", roundTripId, DayOfWeek.MONDAY);
+        var body = report();
+        body.put("listingId", cancelledReturn.toString());
+        mvc.perform(submit(body).with(user(driver))).andExpect(status().isBadRequest());
+        mvc.perform(submit(report()).with(user(driver))).andExpect(status().isCreated());
+        assertEquals(1, reportCount());
+    }
+
+    @Test
+    void cancellingARequestKeepsEarlierRidesReportable() throws Exception {
+        listingId = data.insertRequest(passenger, "Winnipeg", "DEPARTURE", null, LocalTime.of(17, 0),
+                "OPEN", null, DayOfWeek.MONDAY);
+        agreementId = data.insertAgreementForRequest(listingId);
+        data.addMember(agreementId, driver, "DRIVER");
+        establishAgreementBeforeRide();
+        jdbc.update("UPDATE ride_requests SET status = 'CANCELLED' WHERE request_id = ?", listingId);
+
+        mvc.perform(submit(report()).with(user(driver))).andExpect(status().isCreated());
         assertEquals(1, reportCount());
     }
 
