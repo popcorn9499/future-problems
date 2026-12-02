@@ -1,6 +1,7 @@
 package com.gobison.backend.features.reporting.presentation;
 
 import com.gobison.backend.features.reporting.application.UserReportService;
+import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
 import com.gobison.backend.features.reporting.domain.PassengerReport;
 import org.springframework.http.HttpStatus;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,6 +44,12 @@ public class UserReportController {
                        @RequestBody SubmitReportRequest request) {
         reports.submit(auth.getName(), conversationId, request.category(), request.description(),
                 request.agreementId(), request.requestId());
+    }
+
+    @GetMapping("/dashboard/agreements/{agreementId}/report-dates")
+    public ReportDates reportDates(Authentication auth, @PathVariable long agreementId, @RequestParam UUID listingId,
+                                   @RequestParam String passengerEmail) {
+        return reports.reportDates(auth.getName(), agreementId, listingId, passengerEmail);
     }
 
     @PostMapping("/dashboard/agreements/{agreementId}/reports")

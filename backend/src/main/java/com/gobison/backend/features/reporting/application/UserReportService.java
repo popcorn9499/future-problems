@@ -1,5 +1,6 @@
 package com.gobison.backend.features.reporting.application;
 
+import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
 import com.gobison.backend.features.reporting.domain.PassengerReport;
 import com.gobison.backend.features.reporting.domain.UserReport;
@@ -54,6 +55,12 @@ public class UserReportService {
     private String otherParticipant(String reporter, String conversationId) {
         return reports.otherParticipant(reporter, conversationId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation unavailable."));
+    }
+
+    @Transactional(readOnly = true)
+    public ReportDates reportDates(String driver, long agreementId, UUID listingId, String passenger) {
+        return reports.reportDates(agreementId, listingId, driver, passenger).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride unavailable."));
     }
 
     @Transactional

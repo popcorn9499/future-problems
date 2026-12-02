@@ -21,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.sql.Date;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
@@ -32,7 +33,10 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -120,6 +124,12 @@ class RideReportIntegrationTest {
     void onlyTheDriverCanReportAnotherPassengerOnTheAgreement() throws Exception {
         String outsider = data.createUser("Other", "User");
         var body = report();
+        mvc.perform(reportDates(listingId, passenger)).andExpect(status().isUnauthorized());
+        mvc.perform(reportDates(listingId, passenger).with(user(outsider))).andExpect(status().isNotFound());
+        mvc.perform(reportDates(listingId, driver).with(user(passenger))).andExpect(status().isNotFound());
+        mvc.perform(reportDates(listingId, outsider).with(user(driver))).andExpect(status().isNotFound());
+        mvc.perform(reportDates(data.simpleOffer(driver), passenger).with(user(driver))).andExpect(status().isNotFound());
+
         mvc.perform(submit(body)).andExpect(status().isUnauthorized());
         mvc.perform(submit(body).with(user(outsider))).andExpect(status().isNotFound());
         body.put("passengerEmail", driver);
@@ -200,11 +210,21 @@ class RideReportIntegrationTest {
                 WHERE offer_id = ?
                 """, listingId);
 
+        jdbc.update("""
+                UPDATE ride_agreement_members SET joined_at = TIMESTAMPTZ '2023-12-25 08:31 America/Winnipeg'
+                WHERE agreement_id = ?
+                """, agreementId);
+        mvc.perform(reportDates(listingId, passenger).with(user(driver)))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"firstDate":"2024-01-01","lastDate":"2024-01-01","weekdays":["MONDAY"]}
+                        """));
+
         var earlier = report();
         earlier.put("rideDate", MONDAY.minusWeeks(1).toString());
         mvc.perform(submit(earlier).with(user(driver))).andExpect(status().isCreated());
 
-        for (var date : List.of(MONDAY, MONDAY.plusWeeks(1))) {
+        for (var date : List.of(MONDAY.minusWeeks(2), MONDAY, MONDAY.plusWeeks(1))) {
             var body = report();
             body.put("rideDate", date.toString());
             mvc.perform(submit(body).with(user(driver))).andExpect(status().isBadRequest());
@@ -216,6 +236,15 @@ class RideReportIntegrationTest {
     void unknownCancellationTimeBlocksOnlyTheCancelledLeg() throws Exception {
         UUID cancelledReturn = data.insertOffer(driver, "Winnipeg", "DEPARTURE", null, LocalTime.of(17, 0),
                 "CANCELLED", roundTripId, DayOfWeek.MONDAY);
+        mvc.perform(reportDates(cancelledReturn, passenger).with(user(driver)))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"firstDate":null,"lastDate":null,"weekdays":[]}
+                        """));
+        mvc.perform(reportDates(listingId, passenger).with(user(driver)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstDate").isString());
+
         var body = report();
         body.put("listingId", cancelledReturn.toString());
         mvc.perform(submit(body).with(user(driver))).andExpect(status().isBadRequest());
@@ -234,6 +263,31 @@ class RideReportIntegrationTest {
 
         mvc.perform(submit(report()).with(user(driver))).andExpect(status().isCreated());
         assertEquals(1, reportCount());
+    }
+
+    @Test
+    void todayBecomesSelectableAtTheScheduledTimeInWinnipeg() throws Exception {
+        var now = jdbc.queryForObject("SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Winnipeg'", LocalDateTime.class);
+        var today = now.toLocalDate();
+        jdbc.update("UPDATE ride_offer_days SET day_of_week = ? WHERE offer_id = ?",
+                today.getDayOfWeek().name(), listingId);
+
+        for (var time : List.of(LocalTime.MIDNIGHT, LocalTime.of(23, 59, 59, 999_999_000))) {
+            jdbc.update("UPDATE ride_offers SET arrival_time = ? WHERE offer_id = ?", time, listingId);
+            boolean eligible = !time.isAfter(now.toLocalTime());
+            var lastDate = eligible ? today : today.minusWeeks(1);
+            mvc.perform(reportDates(listingId, passenger).with(user(driver)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.lastDate").value(lastDate.toString()));
+            var body = report();
+            body.put("rideDate", today.toString());
+            mvc.perform(submit(body).with(user(driver))).andExpect(status().is(eligible ? 201 : 400));
+        }
+    }
+
+    private MockHttpServletRequestBuilder reportDates(UUID listing, String reported) {
+        return get("/api/v1/dashboard/agreements/{id}/report-dates", agreementId)
+                .param("listingId", listing.toString()).param("passengerEmail", reported);
     }
 
     private void establishAgreementBeforeRide() {

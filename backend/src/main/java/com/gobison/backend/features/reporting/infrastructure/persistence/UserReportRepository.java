@@ -1,5 +1,6 @@
 package com.gobison.backend.features.reporting.infrastructure.persistence;
 
+import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
 import com.gobison.backend.features.reporting.domain.PassengerReport;
 import com.gobison.backend.features.reporting.domain.UserReport;
@@ -8,9 +9,11 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public class UserReportRepository {
@@ -24,6 +27,48 @@ public class UserReportRepository {
                 AND m2.user_email = :reported
             WHERE (COALESCE(o.user_email, r.user_email) = :reporter OR m1.user_email IS NOT NULL)
               AND (COALESCE(o.user_email, r.user_email) = :reported OR m2.user_email IS NOT NULL)
+            """;
+
+    private static final String RIDE_SCHEDULE = """
+            WITH listings AS NOT MATERIALIZED (
+                SELECT 'OFFER' AS kind, offer_id AS id, round_trip_id, ride_type, user_email, status, cancelled_at,
+                    CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END AS leg_time
+                FROM ride_offers
+                UNION ALL
+                SELECT 'REQUEST', request_id, round_trip_id, ride_type, user_email, status, cancelled_at,
+                    CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END
+                FROM ride_requests
+            ), weekdays AS NOT MATERIALIZED (
+                SELECT 'OFFER' AS kind, offer_id AS id, day_of_week FROM ride_offer_days
+                UNION ALL
+                SELECT 'REQUEST', request_id, day_of_week FROM ride_request_days
+            ), schedule AS (
+                SELECT a.agreement_id, leg.kind, leg.id, leg.leg_time,
+                    GREATEST(a.created_at,
+                        CASE WHEN leg.kind <> 'OFFER' OR leg.user_email <> :reporter THEN d.joined_at END,
+                        CASE WHEN leg.kind <> 'REQUEST' OR leg.user_email <> :reported THEN p.joined_at END
+                    ) AS starts_at,
+                    CASE WHEN leg.status <> 'CANCELLED' THEN CURRENT_TIMESTAMP
+                         WHEN leg.cancelled_at IS NOT NULL
+                         THEN LEAST(CURRENT_TIMESTAMP, leg.cancelled_at - INTERVAL '1 microsecond')
+                    END AS ends_at
+                FROM ride_agreements a
+                JOIN listings anchor ON (anchor.kind = 'OFFER' AND anchor.id = a.offer_id)
+                                     OR (anchor.kind = 'REQUEST' AND anchor.id = a.request_id)
+                JOIN listings leg ON leg.kind = anchor.kind AND leg.id = :listingId
+                    AND (leg.id = anchor.id OR (
+                        leg.round_trip_id = anchor.round_trip_id AND leg.ride_type <> anchor.ride_type
+                        AND leg.user_email = anchor.user_email
+                    ))
+                JOIN users u ON u.email = :reporter AND u.is_deleted IS NOT TRUE
+                LEFT JOIN ride_agreement_members d ON d.agreement_id = a.agreement_id
+                    AND d.user_email = :reporter AND d.role = 'DRIVER'
+                LEFT JOIN ride_agreement_members p ON p.agreement_id = a.agreement_id
+                    AND p.user_email = :reported AND p.role = 'PASSENGER'
+                WHERE a.agreement_id = :agreementId AND :reporter <> :reported
+                  AND (d.user_email IS NOT NULL OR (leg.kind = 'OFFER' AND leg.user_email = :reporter))
+                  AND (p.user_email IS NOT NULL OR (leg.kind = 'REQUEST' AND leg.user_email = :reported))
+            )
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -120,49 +165,37 @@ public class UserReportRepository {
                 .addValue("agreementId", report.agreementId(), Types.BIGINT);
     }
 
-    public boolean insertRideIfEligible(PassengerReport report) {
-        String sql = """
-                WITH listings AS NOT MATERIALIZED (
-                    SELECT 'OFFER' AS kind, offer_id AS id, round_trip_id, ride_type, user_email, status, cancelled_at,
-                        CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END AS leg_time
-                    FROM ride_offers
-                    UNION ALL
-                    SELECT 'REQUEST', request_id, round_trip_id, ride_type, user_email, status, cancelled_at,
-                        CASE WHEN ride_type = 'DEPARTURE' THEN departure_time ELSE arrival_time END
-                    FROM ride_requests
-                ), selected AS (
-                    SELECT a.agreement_id, a.created_at, anchor.kind, anchor.user_email AS owner,
-                        leg.status, leg.cancelled_at,
-                        leg.id, (CAST(:rideDate AS date) + leg.leg_time) AT TIME ZONE 'America/Winnipeg' AS scheduled_at
-                    FROM ride_agreements a
-                    JOIN listings anchor ON (anchor.kind = 'OFFER' AND anchor.id = a.offer_id)
-                                         OR (anchor.kind = 'REQUEST' AND anchor.id = a.request_id)
-                    JOIN listings leg ON leg.kind = anchor.kind AND leg.id = :listingId
-                        AND (leg.id = anchor.id OR (
-                            leg.round_trip_id = anchor.round_trip_id AND leg.ride_type <> anchor.ride_type
-                            AND leg.user_email = anchor.user_email
-                        ))
-                    WHERE a.agreement_id = :agreementId
-                ), weekdays AS NOT MATERIALIZED (
-                    SELECT 'OFFER' AS kind, offer_id AS id, day_of_week FROM ride_offer_days
-                    UNION ALL
-                    SELECT 'REQUEST', request_id, day_of_week FROM ride_request_days
+    public Optional<ReportDates> reportDates(long agreementId, UUID listingId, String reporter, String reported) {
+        String sql = RIDE_SCHEDULE + """
+                , local_bounds AS (
+                    SELECT s.*, (starts_at AT TIME ZONE 'America/Winnipeg')::date AS first_day,
+                        (ends_at AT TIME ZONE 'America/Winnipeg')::date AS last_day
+                    FROM schedule s
                 )
+                SELECT CASE WHEN leg_time IS NULL THEN NULL
+                            WHEN ((first_day + leg_time) AT TIME ZONE 'America/Winnipeg') < starts_at THEN first_day + 1
+                            ELSE first_day END AS first_date,
+                       CASE WHEN ((last_day + leg_time) AT TIME ZONE 'America/Winnipeg') > ends_at THEN last_day - 1
+                            ELSE last_day END AS last_date,
+                       ARRAY(SELECT w.day_of_week::text FROM weekdays w
+                             WHERE w.kind = b.kind AND w.id = b.id ORDER BY w.day_of_week) AS weekdays
+                FROM local_bounds b
+                """;
+        var params = Map.of("agreementId", agreementId, "listingId", listingId, "reporter", reporter, "reported", reported);
+        return jdbc.query(sql, params, (rs, row) -> ReportDates.within(
+                rs.getObject("first_date", LocalDate.class), rs.getObject("last_date", LocalDate.class),
+                List.of((String[]) rs.getArray("weekdays").getArray()))).stream().findFirst();
+    }
+
+    public boolean insertRideIfEligible(PassengerReport report) {
+        String sql = RIDE_SCHEDULE + """
                 INSERT INTO user_reports (request_id, agreement_id, ride_listing_id, ride_date,
                                           reporter_email, reported_email, category, description)
                 SELECT :requestId, s.agreement_id, s.id, :rideDate, :reporter, :reported, :category, :description
-                FROM selected s
+                FROM schedule s
                 JOIN weekdays w ON w.kind = s.kind AND w.id = s.id AND w.day_of_week = :weekday
-                JOIN users u ON u.email = :reporter AND u.is_deleted IS NOT TRUE
-                LEFT JOIN ride_agreement_members d ON d.agreement_id = s.agreement_id
-                    AND d.user_email = :reporter AND d.role = 'DRIVER' AND d.joined_at <= s.scheduled_at
-                LEFT JOIN ride_agreement_members p ON p.agreement_id = s.agreement_id
-                    AND p.user_email = :reported AND p.role = 'PASSENGER' AND p.joined_at <= s.scheduled_at
-                WHERE :reporter <> :reported
-                  AND (d.user_email IS NOT NULL OR (s.kind = 'OFFER' AND s.owner = :reporter))
-                  AND (p.user_email IS NOT NULL OR (s.kind = 'REQUEST' AND s.owner = :reported))
-                  AND s.scheduled_at BETWEEN s.created_at AND CURRENT_TIMESTAMP
-                  AND (s.status <> 'CANCELLED' OR s.scheduled_at < s.cancelled_at)
+                WHERE ((CAST(:rideDate AS date) + s.leg_time) AT TIME ZONE 'America/Winnipeg')
+                      BETWEEN s.starts_at AND s.ends_at
                 ON CONFLICT (reporter_email, request_id) DO NOTHING
                 """;
         return jdbc.update(sql, parameters(report)) == 1;
