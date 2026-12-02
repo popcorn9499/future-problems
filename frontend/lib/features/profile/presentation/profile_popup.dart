@@ -309,6 +309,8 @@ class _ProfilePopupState extends State<_ProfilePopup> {
                           );
                         },
                       ),
+                      if (widget.passengerReportBuilder case final builder?)
+                        _PassengerReportAction(builder: builder),
                       if (_canMessage) ...[
                         const SizedBox(height: 24),
                         if (_chatError != null) ...[
@@ -595,6 +597,45 @@ class _ReviewLoadError extends StatelessWidget {
   );
 }
 
+class _PassengerReportAction extends StatefulWidget {
+  const _PassengerReportAction({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_PassengerReportAction> createState() => _PassengerReportActionState();
+}
+
+class _PassengerReportActionState extends State<_PassengerReportAction> {
+  bool _submitted = false;
+
+  Future<void> _open() async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: widget.builder,
+    );
+    if (mounted && submitted == true) {
+      setState(() => _submitted = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        TextButton.icon(
+          onPressed: _open,
+          icon: const Icon(Icons.flag_outlined),
+          label: const Text('Report passenger'),
+        ),
+        if (_submitted)
+          Semantics(liveRegion: true, child: const Text('Report submitted.')),
+      ],
+    );
+  }
+}
+
 class _ReviewDraft {
   const _ReviewDraft({required this.rating, required this.comment});
 
@@ -622,20 +663,6 @@ class _ReviewDialog extends StatefulWidget {
 class _ReviewDialogState extends State<_ReviewDialog> {
   late final TextEditingController _commentController;
   late int _rating;
-  bool _reportSubmitted = false;
-
-  Future<void> _reportPassenger() async {
-    final builder = widget.passengerReportBuilder;
-    if (builder == null) return;
-    final submitted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: builder,
-    );
-    if (mounted && submitted == true) {
-      setState(() => _reportSubmitted = true);
-    }
-  }
 
   @override
   void initState() {
@@ -703,14 +730,8 @@ class _ReviewDialogState extends State<_ReviewDialog> {
               'Your name will not appear with your review.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
-            if (widget.passengerReportBuilder != null)
-              TextButton.icon(
-                onPressed: _reportPassenger,
-                icon: const Icon(Icons.flag_outlined),
-                label: const Text('Report passenger'),
-              ),
-            if (_reportSubmitted)
-              Semantics(liveRegion: true, child: const Text('Report submitted.')),
+            if (widget.passengerReportBuilder case final builder?)
+              _PassengerReportAction(builder: builder),
           ],
         ),
       ),

@@ -54,6 +54,8 @@ Future<void> openReview(
   required String member,
   required List<Map<String, dynamic>> agreements,
   required List<http.Request> reports,
+  http.Response? reviewResponse,
+  bool enterReview = true,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1050, 1400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -69,7 +71,7 @@ Future<void> openReview(
         );
       }
       if (request.url.path.endsWith('/reviews')) {
-        return http.Response('{"canReview":true}', 200);
+        return reviewResponse ?? http.Response('{"canReview":true}', 200);
       }
     }
     if (request.method == 'POST' && request.url.path.endsWith('/reports')) {
@@ -93,7 +95,7 @@ Future<void> openReview(
   );
   await tester.pumpAndSettle();
   await tap(tester, find.text(member).last);
-  await tap(tester, find.text('Leave a review'));
+  if (enterReview) await tap(tester, find.text('Leave a review'));
 }
 
 Future<void> tap(WidgetTester tester, Finder target) async {
@@ -118,7 +120,13 @@ void main() {
         ],
       );
       await tester.enterText(find.byType(TextField), 'Review draft');
-      await tap(tester, find.text('Report passenger'));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Report passenger'),
+        ),
+      );
       expect(find.text('Report Sam Rider'), findsOneWidget);
       final submit = find.widgetWithText(FilledButton, 'Submit report');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
@@ -165,6 +173,33 @@ void main() {
   );
 
   for (final scenario in [
+    (status: 200, name: 'reviews are disabled'),
+    (status: 503, name: 'ratings fail to load'),
+  ]) {
+    testWidgets('driver can report from profile when ${scenario.name}', (
+      tester,
+    ) async {
+      final reports = <http.Request>[];
+      await openReview(
+        tester,
+        signedInAs: driver,
+        member: 'Sam Rider',
+        agreements: [leg(listingId: returnLeg)],
+        reports: reports,
+        reviewResponse: http.Response('{"canReview":false}', scenario.status),
+        enterReview: false,
+      );
+
+      expect(find.text('Leave a review'), findsNothing);
+      await tap(tester, find.text('Report passenger'));
+      expect(find.text('Report Sam Rider'), findsOneWidget);
+      await tap(tester, find.widgetWithText(TextButton, 'Cancel'));
+      expect(find.text('Report passenger'), findsOneWidget);
+      expect(reports, isEmpty);
+    });
+  }
+
+  for (final scenario in [
     (
       name: 'passenger reviewing the driver',
       user: passenger,
@@ -194,7 +229,10 @@ void main() {
         member: scenario.member,
         reports: reports,
         agreements: [leg(listingId: returnLeg, agreementId: scenario.id)],
+        enterReview: false,
       );
+      expect(find.text('Report passenger'), findsNothing);
+      await tap(tester, find.text('Leave a review'));
       expect(find.text('How was your ride together?'), findsOneWidget);
       expect(find.text('Report passenger'), findsNothing);
       expect(reports, isEmpty);
