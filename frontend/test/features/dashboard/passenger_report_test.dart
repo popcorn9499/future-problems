@@ -56,6 +56,8 @@ Future<void> openReview(
   required List<http.Request> reports,
   http.Response? reviewResponse,
   bool enterReview = true,
+  http.Response Function()? loadDates,
+  int? reportStatus,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1050, 1400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -63,6 +65,17 @@ Future<void> openReview(
     if (request.method == 'GET') {
       if (request.url.path == '/api/v1/dashboard/agreements') {
         return http.Response(jsonEncode(agreements), 200);
+      }
+      if (request.url.path == '/api/v1/dashboard/agreements/41/report-dates') {
+        expect(request.url.queryParameters, {
+          'listingId': returnLeg,
+          'passengerEmail': passenger,
+        });
+        return loadDates?.call() ??
+            http.Response(
+              '{"firstDate":"2024-01-08","lastDate":"2024-01-17","weekdays":["MONDAY","WEDNESDAY"]}',
+              200,
+            );
       }
       if (request.url.path.endsWith('/profile')) {
         return http.Response(
@@ -76,7 +89,10 @@ Future<void> openReview(
     }
     if (request.method == 'POST' && request.url.path.endsWith('/reports')) {
       reports.add(request);
-      return http.Response('', reports.length == 1 ? 503 : 201);
+      return http.Response(
+        '',
+        reportStatus ?? (reports.length == 1 ? 503 : 201),
+      );
     }
     fail('Unexpected request: ${request.method} ${request.url.path}');
   });
@@ -135,7 +151,12 @@ void main() {
       await tap(tester, find.text('No-show').last);
       await tap(tester, find.text('Choose ride date'));
       final calendar = find.byType(CalendarDatePicker);
-      final date = tester.widget<CalendarDatePicker>(calendar).lastDate;
+      final picker = tester.widget<CalendarDatePicker>(calendar);
+      final date = picker.lastDate;
+      expect(picker.firstDate, DateTime(2024, 1, 8));
+      expect(date, DateTime(2024, 1, 17));
+      expect(picker.selectableDayPredicate!(DateTime(2024, 1, 9)), isFalse);
+      expect(picker.selectableDayPredicate!(DateTime(2024, 1, 10)), isTrue);
       await tap(
         tester,
         find.descendant(of: calendar, matching: find.text('${date.day}')),
@@ -171,6 +192,86 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'ride dates can be retried and an empty range prevents submission',
+    (tester) async {
+      var calls = 0;
+      await openReview(
+        tester,
+        signedInAs: driver,
+        member: 'Sam Rider',
+        reports: [],
+        agreements: [leg(listingId: returnLeg)],
+        loadDates: () => ++calls == 1
+            ? http.Response('', 503)
+            : http.Response(
+                '{"firstDate":null,"lastDate":null,"weekdays":[]}',
+                200,
+              ),
+      );
+      await tap(
+        tester,
+        find.widgetWithText(TextButton, 'Report passenger').hitTestable(),
+      );
+      final retry = find.text('Could not load ride dates. Tap to retry.');
+      expect(retry, findsOneWidget);
+      await tap(tester, retry);
+      expect(calls, 2);
+      expect(
+        find.text('There are no eligible ride dates for this passenger.'),
+        findsOneWidget,
+      );
+      expect(find.text('Choose ride date'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Submit report'),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets('reloads eligible dates if the selected ride is rejected', (
+    tester,
+  ) async {
+    var calls = 0;
+    final reports = <http.Request>[];
+    await openReview(
+      tester,
+      signedInAs: driver,
+      member: 'Sam Rider',
+      reports: reports,
+      agreements: [leg(listingId: returnLeg)],
+      reportStatus: 400,
+      loadDates: () => http.Response(
+        ++calls == 1
+            ? '{"firstDate":"2024-01-08","lastDate":"2024-01-08","weekdays":["MONDAY"]}'
+            : '{"firstDate":null,"lastDate":null,"weekdays":[]}',
+        200,
+      ),
+    );
+    await tap(
+      tester,
+      find.widgetWithText(TextButton, 'Report passenger').hitTestable(),
+    );
+    await tap(tester, find.text('Choose ride date'));
+    await tap(tester, find.text('OK'));
+    await tap(tester, find.byType(DropdownButtonFormField<String>));
+    await tap(tester, find.text('No-show').last);
+    await tap(tester, find.byType(CheckboxListTile));
+    final submit = find.widgetWithText(FilledButton, 'Submit report');
+    await tap(tester, submit);
+    expect(reports, hasLength(1));
+    expect(calls, 2);
+    expect(
+      find.text('There are no eligible ride dates for this passenger.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+  });
 
   for (final scenario in [
     (status: 200, name: 'reviews are disabled'),

@@ -28,6 +28,16 @@ class DashboardController extends ChangeNotifier {
   String? pendingJoinRequestsError;
   List<PendingJoinRequest> pendingJoinRequests = [];
 
+  Future<PassengerReportDates?> getReportDates({
+    required String agreementId,
+    required String listingId,
+    required String passengerEmail,
+  }) => _dashboardService.getReportDates(
+    agreementId: agreementId,
+    listingId: listingId,
+    passengerEmail: passengerEmail,
+  );
+
   Future<void> reportPassenger(
     String agreementId,
     PassengerReportSubmission report,

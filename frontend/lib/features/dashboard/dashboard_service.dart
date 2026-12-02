@@ -5,6 +5,12 @@ import 'package:http/http.dart' as http;
 import '../../core/network/auth_client.dart';
 import '../../core/network/api_config.dart';
 
+typedef PassengerReportDates = ({
+  DateTime firstDate,
+  DateTime lastDate,
+  Set<String> weekdays,
+});
+
 typedef PassengerReportSubmission = ({
   String listingId,
   String passengerEmail,
@@ -41,6 +47,39 @@ class DashboardService {
     throw Exception(
       'Loading ride agreements failed (${response.statusCode}): '
       '${response.body}',
+    );
+  }
+
+  Future<PassengerReportDates?> getReportDates({
+    required String agreementId,
+    required String listingId,
+    required String passengerEmail,
+  }) async {
+    final id = Uri.encodeComponent(agreementId);
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/dashboard/agreements/$id/report-dates',
+    ).replace(queryParameters: {
+      'listingId': listingId,
+      'passengerEmail': passengerEmail,
+    });
+    final response = await _client.get(
+      uri,
+      headers: const {'Accept': 'application/json'},
+    );
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'Loading report dates failed (${response.statusCode}).',
+        uri,
+      );
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final first = data['firstDate'] as String?;
+    final last = data['lastDate'] as String?;
+    if (first == null || last == null) return null;
+    return (
+      firstDate: DateTime.parse(first),
+      lastDate: DateTime.parse(last),
+      weekdays: (data['weekdays'] as List<dynamic>).cast<String>().toSet(),
     );
   }
 
