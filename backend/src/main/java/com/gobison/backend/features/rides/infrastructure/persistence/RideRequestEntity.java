@@ -8,6 +8,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.type.SqlTypes;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -19,6 +20,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
@@ -66,6 +68,7 @@ public class RideRequestEntity {
     @Column(nullable = false, length = 20)
     private String status;
 
+    @BatchSize(size = 100)
     @ElementCollection
     @CollectionTable(name = "ride_request_days", joinColumns = @JoinColumn(name = "request_id"), uniqueConstraints = @UniqueConstraint(columnNames = {
             "request_id", "day_of_week" }))

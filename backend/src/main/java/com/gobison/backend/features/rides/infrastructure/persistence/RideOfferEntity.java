@@ -8,6 +8,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.type.SqlTypes;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -66,6 +67,7 @@ public class RideOfferEntity {
     @Column(nullable = false, length = 20)
     private String status;
 
+    @BatchSize(size = 100)
     @ElementCollection
     @CollectionTable(
             name = "ride_offer_days",
