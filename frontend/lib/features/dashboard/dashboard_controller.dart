@@ -28,6 +28,11 @@ class DashboardController extends ChangeNotifier {
   String? pendingJoinRequestsError;
   List<PendingJoinRequest> pendingJoinRequests = [];
 
+  Future<void> reportPassenger(
+    String agreementId,
+    PassengerReportSubmission report,
+  ) => _dashboardService.reportPassenger(agreementId, report);
+
   List<RideAgreement> getFilteredAgreements(
     Set<String> selectedDays, {
     TicketFilter kind = TicketFilter.all,
