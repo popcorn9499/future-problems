@@ -50,7 +50,7 @@ jobs:
               with:
                  name: pmd-analysis-report
                  path: |
-                   backend/target/site/pmd.html
+                   backend/target/site/
                    backend/target/pmd.xml
                  if-no-files-found: ignore
             
