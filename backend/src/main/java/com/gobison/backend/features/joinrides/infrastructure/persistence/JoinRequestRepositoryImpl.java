@@ -237,4 +237,32 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public int deletePendingForOffer(UUID offerId, String userEmail) {
+        return entityManager.createQuery("""
+                DELETE FROM JoinRequestEntity request
+                WHERE request.offerId = :offerId
+                AND request.userEmail = :userEmail
+                AND request.status = 'PENDING'
+                """)
+                .setParameter("offerId", offerId)
+                .setParameter("userEmail", userEmail)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional
+    public int deletePendingForRequest(UUID requestId, String userEmail) {
+        return entityManager.createQuery("""
+                DELETE FROM JoinRequestEntity request
+                WHERE request.requestId = :requestId
+                AND request.userEmail = :userEmail
+                AND request.status = 'PENDING'
+                """)
+                .setParameter("requestId", requestId)
+                .setParameter("userEmail", userEmail)
+                .executeUpdate();
+    }
+
 }

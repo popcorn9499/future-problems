@@ -927,6 +927,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     final canJoin = !isOwnPosting;
     var isOpeningChat = false;
     var isSubmittingJoinRequest = false;
+    var isCancellingJoinRequest = false;
     // null = no request yet, otherwise PENDING / ACCEPTED / DECLINED
     var joinRequestStatus = details['joinRequestStatus'] as String?;
     String? joinRequestError;
@@ -1013,6 +1014,45 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                     'Unable to submit your join request. Please try again.';
               }
             });
+          }
+
+          Future<void> cancelJoinRequest() async {
+            if (isCancellingJoinRequest || joinRequestStatus != 'PENDING') return;
+
+            setSheetState(() {
+              isCancellingJoinRequest = true;
+              joinRequestError = null;
+            });
+
+            bool success = false;
+
+            if (isOffer) {
+              final offerId = details['offerId'] ?? details['arrivalId'] ?? details['departureId'];
+              if (offerId is String && offerId.isNotEmpty) {
+                success = await _joinRequestController.cancelForOffer(offerId);
+              }
+            } else {
+              final requestId = details['requestId'] ?? details['arrivalId'] ?? details['departureId'];
+              if (requestId is String && requestId.isNotEmpty) {
+                success = await _joinRequestController.cancelForRequest(requestId);
+              }
+            }
+
+            if (!sheetContext.mounted) return;
+
+            final notPending = _joinRequestController.errorCode == 'JOIN_REQUEST_NOT_PENDING';
+
+            setSheetState(() {
+              isCancellingJoinRequest = false;
+              if (success || _joinRequestController.errorCode == 'JOIN_REQUEST_NOT_FOUND') {
+                joinRequestStatus = null;
+                details['joinRequestStatus'] = null;
+              } else {
+                joinRequestError = _joinRequestController.errorMessage;
+              }
+            });
+
+            if (notPending) _loadMapMarkers();
           }
 
           return SafeArea(
@@ -1174,19 +1214,18 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                               ),
                             ),
                           if (canJoin)
-                            FilledButton(
-                              onPressed:
-                                  isSubmittingJoinRequest ||
-                                      joinRequestStatus != null
-                                  ? null
-                                  : submitJoinRequest,
-                              child: Text(
-                                _joinButtonLabel(
-                                  joinRequestStatus,
-                                  isSubmittingJoinRequest,
-                                ),
+                            if (joinRequestStatus == 'PENDING')
+                              OutlinedButton(
+                                onPressed: isCancellingJoinRequest ? null : cancelJoinRequest,
+                                child: Text(isCancellingJoinRequest ? 'Cancelling...' : 'Cancel Join Request'),
+                              )
+                            else
+                              FilledButton(
+                                onPressed: isSubmittingJoinRequest || joinRequestStatus != null
+                                    ? null
+                                    : submitJoinRequest,
+                                child: Text(_joinButtonLabel(joinRequestStatus, isSubmittingJoinRequest)),
                               ),
-                            ),
                         ],
                       ),
                     ],

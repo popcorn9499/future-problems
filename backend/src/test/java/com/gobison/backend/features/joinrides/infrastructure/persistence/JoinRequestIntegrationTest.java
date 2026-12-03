@@ -204,6 +204,104 @@ class JoinRequestIntegrationTest {
         assertNull(result.get(0).getOfferId());
     }
 
+    // ---- cancel (pending-only delete) ----
+
+    @Test
+    void deletePendingForOfferRemovesThePendingRow() {
+        UUID offerId = data.simpleOffer(owner);
+        insertJoin(offerId, joiner, "PENDING");
+
+        int deleted = joinRequests.deletePendingForOffer(offerId, joiner);
+
+        assertEquals(1, deleted);
+        assertEquals(0, countOfferJoins(offerId, joiner));
+    }
+
+    @Test
+    void deletePendingForOfferLeavesAcceptedAndDeclinedRowsAlone() {
+        UUID offerId = data.simpleOffer(owner);
+        String accepted = data.createUser("Acc", "Epted");
+        String declined = data.createUser("Dec", "Lined");
+        insertJoin(offerId, accepted, "ACCEPTED");
+        insertJoin(offerId, declined, "DECLINED");
+
+        assertEquals(0, joinRequests.deletePendingForOffer(offerId, accepted));
+        assertEquals(0, joinRequests.deletePendingForOffer(offerId, declined));
+
+        assertEquals(1, countOfferJoins(offerId, accepted));
+        assertEquals(1, countOfferJoins(offerId, declined));
+    }
+
+    @Test
+    void deletePendingForOfferOnlyTouchesTheCallersOwnRow() {
+        UUID offerId = data.simpleOffer(owner);
+        String other = data.createUser("Oth", "Er");
+        insertJoin(offerId, joiner, "PENDING");
+        insertJoin(offerId, other, "PENDING");
+
+        assertEquals(1, joinRequests.deletePendingForOffer(offerId, joiner));
+
+        assertEquals(0, countOfferJoins(offerId, joiner));
+        assertEquals(1, countOfferJoins(offerId, other));
+    }
+
+    @Test
+    void deletePendingForOfferOnlyTouchesTheGivenOffer() {
+        UUID first = data.simpleOffer(owner);
+        UUID second = data.simpleOffer(owner);
+        insertJoin(first, joiner, "PENDING");
+        insertJoin(second, joiner, "PENDING");
+
+        assertEquals(1, joinRequests.deletePendingForOffer(first, joiner));
+
+        assertEquals(0, countOfferJoins(first, joiner));
+        assertEquals(1, countOfferJoins(second, joiner));
+    }
+
+    @Test
+    void deletePendingForOfferReturnsZeroWhenThereIsNothingToDelete() {
+        UUID offerId = data.simpleOffer(owner);
+
+        assertEquals(0, joinRequests.deletePendingForOffer(offerId, joiner));
+    }
+
+    @Test
+    void deletePendingForRequestRemovesThePendingRow() {
+        UUID request = data.insertRequest(owner, "Steinbach", "ARRIVAL",
+                LocalTime.of(8, 30), null, "OPEN", null, DayOfWeek.MONDAY);
+        insertJoinForRequest(request, joiner, "PENDING");
+
+        int deleted = joinRequests.deletePendingForRequest(request, joiner);
+
+        assertEquals(1, deleted);
+        assertEquals(0, countRequestJoins(request, joiner));
+    }
+
+    @Test
+    void deletePendingForRequestLeavesAcceptedRowsAlone() {
+        UUID request = data.insertRequest(owner, "Steinbach", "ARRIVAL",
+                LocalTime.of(8, 30), null, "OPEN", null, DayOfWeek.MONDAY);
+        insertJoinForRequest(request, joiner, "ACCEPTED");
+
+        assertEquals(0, joinRequests.deletePendingForRequest(request, joiner));
+
+        assertEquals(1, countRequestJoins(request, joiner));
+    }
+
+    @Test
+    void deletePendingForRequestOnlyTouchesTheCallersOwnRow() {
+        UUID request = data.insertRequest(owner, "Steinbach", "ARRIVAL",
+                LocalTime.of(8, 30), null, "OPEN", null, DayOfWeek.MONDAY);
+        String other = data.createUser("Oth", "Er");
+        insertJoinForRequest(request, joiner, "PENDING");
+        insertJoinForRequest(request, other, "PENDING");
+
+        assertEquals(1, joinRequests.deletePendingForRequest(request, joiner));
+
+        assertEquals(0, countRequestJoins(request, joiner));
+        assertEquals(1, countRequestJoins(request, other));
+    }
+
     // Add this one once you filter the pending query to OPEN postings:
     //
     // @Test
@@ -244,5 +342,17 @@ class JoinRequestIntegrationTest {
                 Long.class,
                 offerId, requestId, email, role, status, Timestamp.from(Instant.now()));
         joinIds.add(id);
+    }
+
+    private int countOfferJoins(UUID offerId, String email) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM ride_join_requests WHERE offer_id = ? AND user_email = ?",
+                Integer.class, offerId, email);
+    }
+
+    private int countRequestJoins(UUID requestId, String email) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM ride_join_requests WHERE request_id = ? AND user_email = ?",
+                Integer.class, requestId, email);
     }
 }

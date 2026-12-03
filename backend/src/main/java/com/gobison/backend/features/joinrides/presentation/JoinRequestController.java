@@ -4,6 +4,7 @@ import com.gobison.backend.features.joinrides.application.RetrieveJoinRequestsSe
 import com.gobison.backend.features.joinrides.application.ReviewJoinRequestService;
 import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
 import com.gobison.backend.features.joinrides.presentation.dto.JoinRequestResponse;
+import com.gobison.backend.features.joinrides.application.CancelJoinRequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -18,14 +19,17 @@ public class JoinRequestController {
     private final SubmitJoinRequestService submitJoinRequestService;
     private final ReviewJoinRequestService reviewJoinRequestService;
     private final RetrieveJoinRequestsService retrieveJoinRequestsService;
+    private final CancelJoinRequestService cancelJoinRequestService;
 
     public JoinRequestController(
             SubmitJoinRequestService submitJoinRequestService,
             ReviewJoinRequestService reviewJoinRequestService,
-            RetrieveJoinRequestsService retrieveJoinRequestsService) {
+            RetrieveJoinRequestsService retrieveJoinRequestsService,
+            CancelJoinRequestService cancelJoinRequestService) {
         this.submitJoinRequestService = submitJoinRequestService;
         this.reviewJoinRequestService = reviewJoinRequestService;
         this.retrieveJoinRequestsService = retrieveJoinRequestsService;
+        this.cancelJoinRequestService = cancelJoinRequestService;
     }
 
     @PostMapping("/offers/{offerId}/join-offers")
@@ -99,4 +103,26 @@ public class JoinRequestController {
                 )
         );
     }
+
+    @DeleteMapping("/offers/{offerId}/join-offers")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelForOffer(
+        Authentication authentication,
+        @PathVariable UUID offerId) {
+                cancelJoinRequestService.cancelForOffer(
+                        authentication.getName(),
+                        offerId
+                );
+        }
+
+    @DeleteMapping("/requests/{requestId}/join-requests")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelForRequest(
+        Authentication authentication,
+        @PathVariable UUID requestId) {
+                cancelJoinRequestService.cancelForRequest(
+                        authentication.getName(),
+                        requestId
+                );
+        }
 }

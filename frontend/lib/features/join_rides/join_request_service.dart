@@ -101,6 +101,25 @@ class JoinRequestService {
     throw _createException(response);
   }
 
+  Future<void> cancelForOffer(String offerId) => _delete(
+      '/api/v1/rides/offers/${Uri.encodeComponent(offerId)}/join-offers',
+    );
+
+  Future<void> cancelForRequest(String requestId) => _delete(
+        '/api/v1/rides/requests/${Uri.encodeComponent(requestId)}/join-requests',
+      );
+
+  Future<void> _delete(String path) async {
+    final response = await _client.delete(
+      Uri.parse('${ApiConfig.baseUrl}$path'),
+      headers: const {'Accept': 'application/json'},
+    );
+
+    if (response.statusCode == 200 || response.statusCode == 204) return;
+
+    throw _createException(response);
+  }
+
   JoinRequestException _createException(http.Response response) {
     String? code;
 
