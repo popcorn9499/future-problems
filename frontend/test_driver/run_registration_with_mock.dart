@@ -26,7 +26,6 @@ Future<void> main(List<String> args) async {
 
   server.listen((request) async {
     final response = request.response;
-    stdout.writeln('${request.method} ${request.uri.path}');
     final origin = request.headers.value('Origin');
 
     if (origin != null) {
@@ -168,9 +167,20 @@ Future<void> main(List<String> args) async {
 
           if (problems.isEmpty) {
             response.statusCode = HttpStatus.created;
-            response.write(jsonEncode({'requestId': 'mock-request-id', 'status': 'OPEN'}));
+            response.statusCode = HttpStatus.created;
+            response.write(jsonEncode({
+              'requestId': 'mock-request-id',
+              'userId': 'test-user',
+              'status': 'OPEN',
+              'rideType': 'arriving',
+              'city': 'Winnipeg',
+              'streetAddress': '66 Chancellors Circle',
+              'arrivalTime': '07:15',
+              'departureTime': null,
+              'daysOfWeek': ['MONDAY'],
+              'description': 'integration-test request',
+            }));
           } else {
-            stdout.writeln('Ride request rejected, bad fields: $problems'); 
             response.statusCode = HttpStatus.badRequest;
             response.write(jsonEncode({'message': 'Unexpected fields: $problems'}));
           }
@@ -225,8 +235,6 @@ Future<void> main(List<String> args) async {
       response.statusCode = HttpStatus.notFound;
       response.write(jsonEncode({'message': 'Unknown endpoint'}));
     }
-
-    stdout.writeln('  -> ${response.statusCode}');
     await response.close();
   });
 
