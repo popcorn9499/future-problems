@@ -26,6 +26,7 @@ Future<void> main(List<String> args) async {
 
   server.listen((request) async {
     final response = request.response;
+    stdout.writeln('${request.method} ${request.uri.path}');
     final origin = request.headers.value('Origin');
 
     if (origin != null) {
@@ -169,6 +170,7 @@ Future<void> main(List<String> args) async {
             response.statusCode = HttpStatus.created;
             response.write(jsonEncode({'requestId': 'mock-request-id', 'status': 'OPEN'}));
           } else {
+            stdout.writeln('Ride request rejected, bad fields: $problems'); 
             response.statusCode = HttpStatus.badRequest;
             response.write(jsonEncode({'message': 'Unexpected fields: $problems'}));
           }

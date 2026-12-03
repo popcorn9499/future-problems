@@ -41,8 +41,12 @@ void main() {
     await tapVisible(tester, find.text('OK'));
   }
 
-  Future<void> selectRideType(WidgetTester tester, String label) async {
-    await tapVisible(tester, find.text('To campus'));
+  Future<void> selectRideType(
+    WidgetTester tester,
+    String label, {
+    String from = 'To campus',
+  }) async {
+    await tapVisible(tester, find.text(from));
     await tapVisible(tester, find.text(label));
   }
 
@@ -60,7 +64,7 @@ void main() {
     await tester.enterText(textFields().at(2), description);
     await tester.pumpAndSettle();
 
-    await pickArrivalTime(tester); // default 07:15
+    await pickArrivalTime(tester);
     await tapVisible(tester, find.text('Mon'));
   }
 
@@ -177,7 +181,7 @@ void main() {
     await pickArrivalTime(tester);
     expect(find.text('Select time'), findsNothing);
     await selectRideType(tester, 'From campus');
-    await selectRideType(tester, 'To campus');
+    await selectRideType(tester, 'To campus', from: 'From campus');
 
     expect(find.text('Select time'), findsOneWidget);
   });
