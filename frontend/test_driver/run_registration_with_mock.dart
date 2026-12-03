@@ -226,6 +226,7 @@ Future<void> main(List<String> args) async {
       response.write(jsonEncode({'message': 'Unknown endpoint'}));
     }
 
+    stdout.writeln('  -> ${response.statusCode}');
     await response.close();
   });
 

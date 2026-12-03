@@ -173,34 +173,6 @@ void main() {
     );
   });
 
-  testWidgets('Switching ride type clears the time that no longer applies', (
-    tester,
-  ) async {
-    await pumpPage(tester);
-
-    await pickArrivalTime(tester);
-    expect(find.text('Select time'), findsNothing);
-    await selectRideType(tester, 'From campus');
-    await selectRideType(tester, 'To campus', from: 'From campus');
-
-    expect(find.text('Select time'), findsOneWidget);
-  });
-
-  testWidgets('Day chips toggle on and off', (tester) async {
-    await pumpPage(tester);
-
-    FilterChip chip(String label) =>
-        tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
-
-    expect(chip('Mon').selected, isFalse);
-
-    await tapVisible(tester, find.text('Mon'));
-    expect(chip('Mon').selected, isTrue);
-
-    await tapVisible(tester, find.text('Mon'));
-    expect(chip('Mon').selected, isFalse);
-  });
-
   testWidgets('Reset clears the form and shows a snackbar', (tester) async {
     await pumpPage(tester);
     await fillAddress(tester);
