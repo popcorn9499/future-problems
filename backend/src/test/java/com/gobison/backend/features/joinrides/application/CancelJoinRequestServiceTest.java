@@ -34,8 +34,6 @@ class CancelJoinRequestServiceTest {
         service = new CancelJoinRequestService(joinRequestRepository);
     }
 
-    // ---------- cancelForOffer ----------
-
     @Test
     void cancellingPendingOfferJoinRequestDeletesIt() {
         when(joinRequestRepository.deletePendingForOffer(OFFER_ID, USER_EMAIL))
@@ -112,8 +110,6 @@ class CancelJoinRequestServiceTest {
         verify(joinRequestRepository, never())
                 .findByRequestIdAndUserEmail(any(), any());
     }
-
-    // ---------- cancelForRequest ----------
 
     @Test
     void cancellingPendingRequestJoinRequestDeletesIt() {

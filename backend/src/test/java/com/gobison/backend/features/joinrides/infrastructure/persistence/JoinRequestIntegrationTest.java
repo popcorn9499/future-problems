@@ -302,16 +302,6 @@ class JoinRequestIntegrationTest {
         assertEquals(1, countRequestJoins(request, other));
     }
 
-    // Add this one once you filter the pending query to OPEN postings:
-    //
-    // @Test
-    // void pendingListSkipsPostingsThatAreNoLongerOpen() {
-    //     UUID full = data.insertOffer(owner, "Steinbach", "ARRIVAL",
-    //             LocalTime.of(8, 30), null, "FULL", null, DayOfWeek.MONDAY);
-    //     insertJoin(full, joiner, "PENDING");
-    //     assertTrue(joinRequests.findPendingByPostingOwnerEmail(owner).isEmpty());
-    // }
-
     // ---- helpers ----
 
     private String offerStatus(UUID offerId) {
