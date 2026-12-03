@@ -43,4 +43,10 @@ When a new ride offer or request is created, the constructor calls another metho
 
 Although the risk is low for our project, we still made the fix as it was quite easy. We fixed this by moving the field-filling code out of `updateDetails` into a new private method, `applyDetails`, and having both the constructor and updateDetails call it. The constructor no longer calls a method a subclass could override, so the warning is gone. Behavior is unchanged: `updateDetails` still exists for the repositories that call it when a ride is edited, and our entity mapping tests still pass.
 
-We didn't just mark `updateDetails` as final, even though that would also have fixed the warning. Hibernate, the library that manages our database objects, sometimes swaps an entity for a stand-in copy, and it can't do that safely when a method is final, so we chose the fix that doesn't have this risk.
+We didn't just mark `updateDetails` as final, even though that would also have fixed the warning. Our repositories load these entities in a way that likely would have been fine, but Hibernate, the library that manages our database objects, can swap an entity for a stand-in copy, and it can't do that safely when a method is final. The JPA rules say entity methods shouldn't be final, so we followed them rather than depend on how the entities happen to be loaded today.
+
+## Other fixes
+
+Since PMD defines priority 1 and 2 as high priority, we also fixed any other applicable priority 1 and priority 2 findings.
+
+1. GuardLogStatement (EmailService.java:35): fixed by removing redundant e.getMessage() argument from line 35 [TODO: add link to commit]
