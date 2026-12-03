@@ -2,7 +2,7 @@ package com.gobison.backend.features.reporting.application;
 
 import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
-import com.gobison.backend.features.reporting.domain.PassengerReport;
+import com.gobison.backend.features.reporting.domain.RideReport;
 import com.gobison.backend.features.reporting.domain.UserReport;
 import com.gobison.backend.features.reporting.infrastructure.persistence.UserReportRepository;
 import org.springframework.http.HttpStatus;
@@ -58,22 +58,24 @@ public class UserReportService {
     }
 
     @Transactional(readOnly = true)
-    public ReportDates reportDates(String driver, long agreementId, UUID listingId, String passenger) {
-        return reports.reportDates(agreementId, listingId, driver, passenger).orElseThrow(() ->
+    public ReportDates reportDates(long agreementId, UUID listingId, RideReport.Participants people) {
+        return reports.reportDates(agreementId, listingId, people).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride unavailable."));
     }
 
     @Transactional
-    public void submitRide(PassengerReport report, boolean incidentConfirmed) {
+    public void submitRide(RideReport report, boolean incidentConfirmed) {
+        var people = report.participants();
         if (report.requestId() == null || report.listingId() == null || report.rideDate() == null
-                || report.reportedEmail() == null || report.reportedEmail().isBlank()) {
+                || people.reported() == null || people.reported().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing ride report information.");
         }
-        if (report.category() == null || !RIDE_CATEGORIES.contains(report.category())) {
+        boolean unsafeDriving = people.reportsDriver() && "UNSAFE_DRIVING".equals(report.category());
+        if (report.category() == null || (!RIDE_CATEGORIES.contains(report.category()) && !unsafeDriving)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a ride report category.");
         }
         if (!incidentConfirmed) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm the ride took place or the passenger did not show up.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm the ride took place or the other person did not show up.");
         }
         validateDescription(report.description());
         if (reports.insertRideIfEligible(report)) {
@@ -86,7 +88,7 @@ public class UserReportService {
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID has already been used.");
         }
-        if (!reports.hasDriverAndPassenger(report.agreementId(), report.reporterEmail(), report.reportedEmail())) {
+        if (!reports.hasDriverAndPassenger(report.agreementId(), people.driver(), people.passenger())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride unavailable.");
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a past ride you shared on that date.");

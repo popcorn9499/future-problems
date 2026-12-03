@@ -84,25 +84,33 @@ class _DashboardPageState extends State<DashboardPage> {
   void _reloadAgreements() => _dashboardController.loadAgreements();
   
   void _showProfile(AgreementMember member, RideAgreement agreement) {
-    final driverId = widget.user.email.trim().toLowerCase();
-    final passengerId = member.id.trim().toLowerCase();
+    final reporterId = widget.user.email.trim().toLowerCase();
+    final reportedId = member.id.trim().toLowerCase();
+    final drivers = agreement.drivers.map((driver) => driver.id.trim().toLowerCase()).toSet();
+    final passengers = agreement.passengers.map((passenger) => passenger.id.trim().toLowerCase()).toSet();
+
+    final reportsDriver = passengers.contains(reporterId) && drivers.contains(reportedId);
+    final reportsPassenger = drivers.contains(reporterId) && passengers.contains(reportedId);
     final canReport = agreement.id?.isNotEmpty == true &&
         agreement.listingId.isNotEmpty &&
-        driverId.isNotEmpty &&
-        passengerId.isNotEmpty &&
-        driverId != passengerId &&
-        agreement.drivers.any((driver) => driver.id.toLowerCase() == driverId) &&
-        agreement.passengers.any((passenger) => passenger.id == member.id);
+        reporterId.isNotEmpty &&
+        reportedId.isNotEmpty &&
+        reporterId != reportedId &&
+        (reportsDriver || reportsPassenger);
     showProfilePopup(
       context,
       member: member,
       currentUserId: widget.user.id,
       service: _profiles,
-      passengerReportBuilder: canReport
-          ? (_) => PassengerReportDialog(
-              agreement: agreement,
-              passenger: member,
-              controller: _dashboardController,
+      reportActionBuilder: canReport
+          ? (_) => RideReportButton(
+              label: reportsDriver ? 'Report driver' : 'Report passenger',
+              builder: (_) => RideReportDialog(
+                agreement: agreement,
+                target: RideReportTarget(member.id, isDriver: reportsDriver),
+                reportedName: member.fullName,
+                controller: _dashboardController,
+              ),
             )
           : null,
     );

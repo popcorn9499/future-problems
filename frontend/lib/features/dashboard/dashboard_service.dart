@@ -5,15 +5,25 @@ import 'package:http/http.dart' as http;
 import '../../core/network/auth_client.dart';
 import '../../core/network/api_config.dart';
 
-typedef PassengerReportDates = ({
+class RideReportTarget {
+  const RideReportTarget(this.email, {required this.isDriver});
+
+  final String email;
+  final bool isDriver;
+
+  String get emailField => isDriver ? 'driverEmail' : 'passengerEmail';
+  String get role => isDriver ? 'driver' : 'passenger';
+}
+
+typedef RideReportDates = ({
   DateTime firstDate,
   DateTime lastDate,
   Set<String> weekdays,
 });
 
-typedef PassengerReportSubmission = ({
+typedef RideReportSubmission = ({
   String listingId,
-  String passengerEmail,
+  RideReportTarget target,
   DateTime rideDate,
   String category,
   String description,
@@ -50,17 +60,17 @@ class DashboardService {
     );
   }
 
-  Future<PassengerReportDates?> getReportDates({
+  Future<RideReportDates?> getReportDates({
     required String agreementId,
     required String listingId,
-    required String passengerEmail,
+    required RideReportTarget target,
   }) async {
     final id = Uri.encodeComponent(agreementId);
     final uri = Uri.parse(
       '${ApiConfig.baseUrl}/api/v1/dashboard/agreements/$id/report-dates',
     ).replace(queryParameters: {
       'listingId': listingId,
-      'passengerEmail': passengerEmail,
+      target.emailField: target.email,
     });
     final response = await _client.get(
       uri,
@@ -83,9 +93,9 @@ class DashboardService {
     );
   }
 
-  Future<void> reportPassenger(
+  Future<void> submitRideReport(
     String agreementId,
-    PassengerReportSubmission report,
+    RideReportSubmission report,
   ) async {
     final id = Uri.encodeComponent(agreementId);
     final uri = Uri.parse(
@@ -96,7 +106,7 @@ class DashboardService {
       headers: const {'Content-Type': 'application/json'},
       body: jsonEncode({
         'listingId': report.listingId,
-        'passengerEmail': report.passengerEmail,
+        report.target.emailField: report.target.email,
         'rideDate': report.rideDate.toIso8601String().split('T').first,
         'category': report.category,
         'description': report.description.trim(),

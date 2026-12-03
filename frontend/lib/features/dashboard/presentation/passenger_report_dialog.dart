@@ -4,25 +4,27 @@ import 'package:uuid/uuid.dart' as uuid;
 import '../../../core/models/ride_agreement.dart';
 import '../../profile/profile_controller.dart' show extractErrorCode;
 import '../dashboard_controller.dart';
-import '../dashboard_service.dart' show PassengerReportDates;
+import '../dashboard_service.dart' show RideReportDates, RideReportTarget;
 
-class PassengerReportDialog extends StatefulWidget {
-  const PassengerReportDialog({
+class RideReportDialog extends StatefulWidget {
+  const RideReportDialog({
     super.key,
     required this.agreement,
-    required this.passenger,
+    required this.target,
+    required this.reportedName,
     required this.controller,
   });
 
   final RideAgreement agreement;
-  final AgreementMember passenger;
+  final RideReportTarget target;
+  final String reportedName;
   final DashboardController controller;
 
   @override
-  State<PassengerReportDialog> createState() => _PassengerReportDialogState();
+  State<RideReportDialog> createState() => _RideReportDialogState();
 }
 
-class _PassengerReportDialogState extends State<PassengerReportDialog> {
+class _RideReportDialogState extends State<RideReportDialog> {
   static const _weekdays = [
     'MONDAY',
     'TUESDAY',
@@ -32,15 +34,16 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
     'SATURDAY',
     'SUNDAY',
   ];
-  static const _reasons = {
+  Map<String, String> get _reasons => {
     'NO_SHOW': 'No-show',
+    if (widget.target.isDriver) 'UNSAFE_DRIVING': 'Unsafe driving',
     'INAPPROPRIATE_BEHAVIOR': 'Inappropriate behavior',
     'OTHER': 'Other',
   };
 
   final _form = GlobalKey<FormState>();
   final _description = TextEditingController();
-  late Future<PassengerReportDates?> _dates;
+  late Future<RideReportDates?> _dates;
   DateTime? _date;
   String? _reason;
   bool _confirmed = false;
@@ -55,13 +58,13 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
     _dates = _loadDates();
   }
 
-  Future<PassengerReportDates?> _loadDates() async {
+  Future<RideReportDates?> _loadDates() async {
     final agreementId = widget.agreement.id;
     if (agreementId == null) return null;
     return widget.controller.getReportDates(
       agreementId: agreementId,
       listingId: widget.agreement.listingId,
-      passengerEmail: widget.passenger.id,
+      target: widget.target,
     );
   }
 
@@ -71,7 +74,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
     super.dispose();
   }
 
-  Future<void> _chooseDate(PassengerReportDates dates) async {
+  Future<void> _chooseDate(RideReportDates dates) async {
     final picked = await showDatePicker(
       context: context,
       helpText: 'Choose ride date',
@@ -100,8 +103,8 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
       _error = null;
     });
     try {
-      await widget.controller.reportPassenger(widget.agreement.id!, (
-        passengerEmail: widget.passenger.id,
+      await widget.controller.submitRideReport(widget.agreement.id!, (
+        target: widget.target,
         listingId: widget.agreement.listingId,
         rideDate: draft.date,
         category: draft.reason,
@@ -122,7 +125,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
         _error = switch (status) {
           400 => 'Choose a scheduled ride that has already taken place and that you both joined.',
           401 => 'Your session expired. Sign in again to submit your report.',
-          404 => 'This ride is unavailable for reporting this passenger.',
+          404 => 'This ride is unavailable for reporting this ${widget.target.role}.',
           409 => 'The report details changed. Close this form and start a new report.',
           _ => 'Could not confirm submission. Please try again.',
         };
@@ -132,7 +135,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
 
   Widget _dateField(
     BuildContext context,
-    AsyncSnapshot<PassengerReportDates?> snapshot,
+    AsyncSnapshot<RideReportDates?> snapshot,
   ) {
     if (snapshot.connectionState != ConnectionState.done) {
       return const LinearProgressIndicator(
@@ -143,8 +146,8 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
       final status = extractErrorCode(snapshot.error!);
       if (status == 401) return const Text('Sign in again to load ride dates.');
       if (status == 404) {
-        return const Text(
-          'This ride is unavailable for reporting this passenger.',
+        return Text(
+          'This ride is unavailable for reporting this ${widget.target.role}.',
         );
       }
       return TextButton.icon(
@@ -157,7 +160,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
     }
     final dates = snapshot.data;
     if (dates == null) {
-      return const Text('There are no eligible ride dates for this passenger.');
+      return Text('There are no eligible ride dates for this ${widget.target.role}.');
     }
     final date = _date;
     return OutlinedButton.icon(
@@ -174,7 +177,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
   @override
   Widget build(BuildContext context) {
     final ride = widget.agreement;
-    final passengerName = widget.passenger.fullName;
+    final name = widget.reportedName.trim();
     final ready =
         _reason != null && _date != null && _confirmed && ride.id != null;
     final timeLabel = ride.rideType == 'DEPARTURE' ? 'Departs' : 'Arrives';
@@ -182,7 +185,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
       canPop: !_sending,
       child: AlertDialog(
         title: Text(
-          passengerName.isEmpty ? 'Report passenger' : 'Report $passengerName',
+          name.isEmpty ? 'Report ${widget.target.role}' : 'Report $name',
         ),
         scrollable: true,
         content: SizedBox(
@@ -197,7 +200,7 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
                 if (ride.rideTimeLabel.isNotEmpty)
                   Text('$timeLabel at ${ride.rideTimeLabel}'),
                 const SizedBox(height: 8),
-                FutureBuilder<PassengerReportDates?>(
+                FutureBuilder<RideReportDates?>(
                   future: _dates,
                   builder: _dateField,
                 ),
@@ -218,8 +221,8 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
                 TextFormField(
                   controller: _description,
                   enabled: !_sending,
-                  minLines: 2,
-                  maxLines: 4,
+                  minLines: 1,
+                  maxLines: null,
                   maxLength: 1000,
                   decoration: const InputDecoration(
                     labelText: 'Description (optional)',
@@ -232,8 +235,8 @@ class _PassengerReportDialogState extends State<PassengerReportDialog> {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   value: _confirmed,
-                  title: const Text(
-                    'I confirm the ride took place or this passenger did not show up.',
+                  title: Text(
+                    'I confirm the ride took place or this ${widget.target.role} did not show up.',
                   ),
                   onChanged: _sending
                       ? null

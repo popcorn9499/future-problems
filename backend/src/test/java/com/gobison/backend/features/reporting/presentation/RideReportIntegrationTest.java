@@ -44,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @Sql({"/ci_ride_agreements_schema.sql", "file:db/migrations/006_create_user_reports.sql",
         "file:db/migrations/007_allow_ride_reports.sql",
-        "file:db/migrations/008_record_ride_cancellation_time.sql"})
+        "file:db/migrations/008_record_ride_cancellation_time.sql",
+        "file:db/migrations/009_allow_driver_reports.sql"})
 class RideReportIntegrationTest {
     private static final LocalDate MONDAY = LocalDate.of(2024, 1, 8);
 
@@ -74,6 +75,30 @@ class RideReportIntegrationTest {
         agreementId = data.insertAgreementForOffer(listingId);
         data.addMember(agreementId, passenger, "PASSENGER");
         establishAgreementBeforeRide();
+    }
+
+    @Test
+    void passengerCanReportDriverForUnsafeDriving() throws Exception {
+        mvc.perform(get("/api/v1/dashboard/agreements/{id}/report-dates", agreementId)
+                        .param("listingId", listingId.toString())
+                        .param("driverEmail", driver)
+                        .with(user(passenger)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstDate").isString());
+
+        var body = report();
+        body.remove("passengerEmail");
+        body.put("driverEmail", driver);
+        body.put("category", "UNSAFE_DRIVING");
+        mvc.perform(submit(body).with(user(passenger))).andExpect(status().isCreated());
+
+        var saved = jdbc.queryForMap("SELECT * FROM user_reports WHERE request_id = ?",
+                UUID.fromString((String) body.get("requestId")));
+        assertEquals(passenger, saved.get("reporter_email"));
+        assertEquals(driver, saved.get("reported_email"));
+        assertEquals(Boolean.TRUE, saved.get("reports_driver"));
+        assertEquals(Date.valueOf(MONDAY), saved.get("ride_date"));
+        assertEquals("UNSAFE_DRIVING", saved.get("category"));
     }
 
     @Test

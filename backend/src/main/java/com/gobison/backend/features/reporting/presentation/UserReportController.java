@@ -3,7 +3,7 @@ package com.gobison.backend.features.reporting.presentation;
 import com.gobison.backend.features.reporting.application.UserReportService;
 import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
-import com.gobison.backend.features.reporting.domain.PassengerReport;
+import com.gobison.backend.features.reporting.domain.RideReport;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -30,7 +31,7 @@ public class UserReportController {
 
     public record SubmitReportRequest(String category, String description, Long agreementId, UUID requestId) {}
 
-    public record RideReportRequest(String passengerEmail, UUID listingId, LocalDate rideDate, String category,
+    public record RideReportRequest(String passengerEmail, String driverEmail, UUID listingId, LocalDate rideDate, String category,
                                     String description, UUID requestId, Boolean incidentConfirmed) {}
 
     @GetMapping("/conversations/{conversationId}/report-rides")
@@ -48,15 +49,27 @@ public class UserReportController {
 
     @GetMapping("/dashboard/agreements/{agreementId}/report-dates")
     public ReportDates reportDates(Authentication auth, @PathVariable long agreementId, @RequestParam UUID listingId,
-                                   @RequestParam String passengerEmail) {
-        return reports.reportDates(auth.getName(), agreementId, listingId, passengerEmail);
+                                   @RequestParam(required = false) String passengerEmail,
+                                   @RequestParam(required = false) String driverEmail) {
+        var people = participants(auth.getName(), passengerEmail, driverEmail);
+        return reports.reportDates(agreementId, listingId, people);
+    }
+
+    private RideReport.Participants participants(String reporter, String passengerEmail, String driverEmail) {
+        boolean reportsDriver = driverEmail != null;
+        String reported = reportsDriver ? driverEmail : passengerEmail;
+        if ((reportsDriver && passengerEmail != null) || reported == null || reported.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify exactly one passenger or driver.");
+        }
+        return new RideReport.Participants(reporter, reported, reportsDriver);
     }
 
     @PostMapping("/dashboard/agreements/{agreementId}/reports")
     @ResponseStatus(HttpStatus.CREATED)
     public void submitRide(Authentication auth, @PathVariable long agreementId, @RequestBody RideReportRequest request) {
-        var report = new PassengerReport(request.requestId(), agreementId, request.listingId(), request.rideDate(),
-                auth.getName(), request.passengerEmail(), request.category(), request.description());
+        var people = participants(auth.getName(), request.passengerEmail(), request.driverEmail());
+        var report = new RideReport(request.requestId(), agreementId, request.listingId(), request.rideDate(),
+                people, request.category(), request.description());
         reports.submitRide(report, Boolean.TRUE.equals(request.incidentConfirmed()));
     }
 }

@@ -19,14 +19,14 @@ Future<void> showProfilePopup(
   required String currentUserId,
   ProfileService? service,
   MessagingService? messagingService,
-  WidgetBuilder? passengerReportBuilder,
+  WidgetBuilder? reportActionBuilder,
 }) {
   final popup = _ProfilePopup(
     member: member,
     currentUserId: currentUserId,
     service: service ?? ProfileService(),
     messagingService: messagingService ?? MessagingService(),
-    passengerReportBuilder: passengerReportBuilder,
+    reportActionBuilder: reportActionBuilder,
   );
 
   if (MediaQuery.sizeOf(context).width < 600) {
@@ -59,14 +59,14 @@ class _ProfilePopup extends StatefulWidget {
     required this.currentUserId,
     required this.service,
     required this.messagingService,
-    required this.passengerReportBuilder,
+    required this.reportActionBuilder,
   });
 
   final AgreementMember member;
   final String currentUserId;
   final ProfileService service;
   final MessagingService messagingService;
-  final WidgetBuilder? passengerReportBuilder;
+  final WidgetBuilder? reportActionBuilder;
 
   @override
   State<_ProfilePopup> createState() => _ProfilePopupState();
@@ -162,7 +162,7 @@ class _ProfilePopupState extends State<_ProfilePopup> {
         hasReviewed: summary.hasReviewed,
         initialRating: summary.currentUserRating,
         initialComment: summary.currentUserComment,
-        passengerReportBuilder: widget.passengerReportBuilder,
+        reportActionBuilder: widget.reportActionBuilder,
       ),
     );
     if (draft == null || !mounted) return;
@@ -309,8 +309,8 @@ class _ProfilePopupState extends State<_ProfilePopup> {
                           );
                         },
                       ),
-                      if (widget.passengerReportBuilder case final builder?)
-                        _PassengerReportAction(builder: builder),
+                      if (widget.reportActionBuilder case final builder?)
+                        builder(context),
                       if (_canMessage) ...[
                         const SizedBox(height: 24),
                         if (_chatError != null) ...[
@@ -597,16 +597,17 @@ class _ReviewLoadError extends StatelessWidget {
   );
 }
 
-class _PassengerReportAction extends StatefulWidget {
-  const _PassengerReportAction({required this.builder});
+class RideReportButton extends StatefulWidget {
+  const RideReportButton({super.key, required this.label, required this.builder});
 
+  final String label;
   final WidgetBuilder builder;
 
   @override
-  State<_PassengerReportAction> createState() => _PassengerReportActionState();
+  State<RideReportButton> createState() => _RideReportButtonState();
 }
 
-class _PassengerReportActionState extends State<_PassengerReportAction> {
+class _RideReportButtonState extends State<RideReportButton> {
   bool _submitted = false;
 
   Future<void> _open() async {
@@ -627,7 +628,7 @@ class _PassengerReportActionState extends State<_PassengerReportAction> {
         TextButton.icon(
           onPressed: _open,
           icon: const Icon(Icons.flag_outlined),
-          label: const Text('Report passenger'),
+          label: Text(widget.label),
         ),
         if (_submitted)
           Semantics(liveRegion: true, child: const Text('Report submitted.')),
@@ -648,13 +649,13 @@ class _ReviewDialog extends StatefulWidget {
     required this.hasReviewed,
     required this.initialRating,
     required this.initialComment,
-    required this.passengerReportBuilder,
+    required this.reportActionBuilder,
   });
 
   final bool hasReviewed;
   final int? initialRating;
   final String? initialComment;
-  final WidgetBuilder? passengerReportBuilder;
+  final WidgetBuilder? reportActionBuilder;
 
   @override
   State<_ReviewDialog> createState() => _ReviewDialogState();
@@ -730,8 +731,8 @@ class _ReviewDialogState extends State<_ReviewDialog> {
               'Your name will not appear with your review.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
-            if (widget.passengerReportBuilder case final builder?)
-              _PassengerReportAction(builder: builder),
+            if (widget.reportActionBuilder case final builder?)
+              builder(context),
           ],
         ),
       ),

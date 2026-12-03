@@ -69,7 +69,7 @@ Future<void> openReview(
       if (request.url.path == '/api/v1/dashboard/agreements/41/report-dates') {
         expect(request.url.queryParameters, {
           'listingId': returnLeg,
-          'passengerEmail': passenger,
+          if (signedInAs == passenger) 'driverEmail': driver else 'passengerEmail': passenger,
         });
         return loadDates?.call() ??
             http.Response(
@@ -300,13 +300,41 @@ void main() {
     });
   }
 
-  for (final scenario in [
-    (
-      name: 'passenger reviewing the driver',
-      user: passenger,
+  testWidgets('passenger reports their driver for unsafe driving', (tester) async {
+    final reports = <http.Request>[];
+    await openReview(
+      tester,
+      signedInAs: passenger,
       member: 'Lee Driver',
-      id: 41,
-    ),
+      agreements: [leg(listingId: returnLeg)],
+      reports: reports,
+      reportStatus: 201,
+      enterReview: false,
+    );
+
+    expect(find.text('Report passenger'), findsNothing);
+    await tap(tester, find.text('Report driver'));
+    expect(find.text('Report Lee Driver'), findsOneWidget);
+    await tap(tester, find.text('Choose ride date'));
+    await tap(tester, find.text('OK'));
+    await tap(tester, find.byType(DropdownButtonFormField<String>));
+    await tap(tester, find.text('Unsafe driving').last);
+    await tap(tester, find.byType(CheckboxListTile));
+    await tap(tester, find.widgetWithText(FilledButton, 'Submit report'));
+
+    final request = reports.single;
+    expect(request.url.path, '/api/v1/dashboard/agreements/41/reports');
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    expect(body['driverEmail'], driver);
+    expect(body.containsKey('passengerEmail'), isFalse);
+    expect(body['listingId'], returnLeg);
+    expect(body['rideDate'], '2024-01-17');
+    expect(body['category'], 'UNSAFE_DRIVING');
+    expect(body['incidentConfirmed'], isTrue);
+    expect(find.text('Report submitted.'), findsOneWidget);
+  });
+
+  for (final scenario in [
     (
       name: 'user outside the agreement',
       user: 'outside@myumanitoba.ca',

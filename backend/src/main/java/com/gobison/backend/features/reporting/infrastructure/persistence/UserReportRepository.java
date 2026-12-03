@@ -2,7 +2,7 @@ package com.gobison.backend.features.reporting.infrastructure.persistence;
 
 import com.gobison.backend.features.reporting.domain.ReportDates;
 import com.gobison.backend.features.reporting.domain.ReportRide;
-import com.gobison.backend.features.reporting.domain.PassengerReport;
+import com.gobison.backend.features.reporting.domain.RideReport;
 import com.gobison.backend.features.reporting.domain.UserReport;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -45,8 +45,8 @@ public class UserReportRepository {
             ), schedule AS (
                 SELECT a.agreement_id, leg.kind, leg.id, leg.leg_time,
                     GREATEST(a.created_at,
-                        CASE WHEN leg.kind <> 'OFFER' OR leg.user_email <> :reporter THEN d.joined_at END,
-                        CASE WHEN leg.kind <> 'REQUEST' OR leg.user_email <> :reported THEN p.joined_at END
+                        CASE WHEN leg.kind <> 'OFFER' OR leg.user_email <> :driver THEN d.joined_at END,
+                        CASE WHEN leg.kind <> 'REQUEST' OR leg.user_email <> :passenger THEN p.joined_at END
                     ) AS starts_at,
                     CASE WHEN leg.status <> 'CANCELLED' THEN CURRENT_TIMESTAMP
                          WHEN leg.cancelled_at IS NOT NULL
@@ -62,12 +62,12 @@ public class UserReportRepository {
                     ))
                 JOIN users u ON u.email = :reporter AND u.is_deleted IS NOT TRUE
                 LEFT JOIN ride_agreement_members d ON d.agreement_id = a.agreement_id
-                    AND d.user_email = :reporter AND d.role = 'DRIVER'
+                    AND d.user_email = :driver AND d.role = 'DRIVER'
                 LEFT JOIN ride_agreement_members p ON p.agreement_id = a.agreement_id
-                    AND p.user_email = :reported AND p.role = 'PASSENGER'
+                    AND p.user_email = :passenger AND p.role = 'PASSENGER'
                 WHERE a.agreement_id = :agreementId AND :reporter <> :reported
-                  AND (d.user_email IS NOT NULL OR (leg.kind = 'OFFER' AND leg.user_email = :reporter))
-                  AND (p.user_email IS NOT NULL OR (leg.kind = 'REQUEST' AND leg.user_email = :reported))
+                  AND (d.user_email IS NOT NULL OR (leg.kind = 'OFFER' AND leg.user_email = :driver))
+                  AND (p.user_email IS NOT NULL OR (leg.kind = 'REQUEST' AND leg.user_email = :passenger))
             )
             """;
 
@@ -166,6 +166,10 @@ public class UserReportRepository {
     }
 
     public Optional<ReportDates> reportDates(long agreementId, UUID listingId, String reporter, String reported) {
+        return reportDates(agreementId, listingId, new RideReport.Participants(reporter, reported, false));
+    }
+
+    public Optional<ReportDates> reportDates(long agreementId, UUID listingId, RideReport.Participants people) {
         String sql = RIDE_SCHEDULE + """
                 , local_bounds AS (
                     SELECT s.*, (starts_at AT TIME ZONE 'America/Winnipeg')::date AS first_day,
@@ -181,17 +185,19 @@ public class UserReportRepository {
                              WHERE w.kind = b.kind AND w.id = b.id ORDER BY w.day_of_week) AS weekdays
                 FROM local_bounds b
                 """;
-        var params = Map.of("agreementId", agreementId, "listingId", listingId, "reporter", reporter, "reported", reported);
+        var params = Map.of("agreementId", agreementId, "listingId", listingId,
+                "reporter", people.reporter(), "reported", people.reported(),
+                "driver", people.driver(), "passenger", people.passenger());
         return jdbc.query(sql, params, (rs, row) -> ReportDates.within(
                 rs.getObject("first_date", LocalDate.class), rs.getObject("last_date", LocalDate.class),
                 List.of((String[]) rs.getArray("weekdays").getArray()))).stream().findFirst();
     }
 
-    public boolean insertRideIfEligible(PassengerReport report) {
+    public boolean insertRideIfEligible(RideReport report) {
         String sql = RIDE_SCHEDULE + """
                 INSERT INTO user_reports (request_id, agreement_id, ride_listing_id, ride_date,
-                                          reporter_email, reported_email, category, description)
-                SELECT :requestId, s.agreement_id, s.id, :rideDate, :reporter, :reported, :category, :description
+                                          reporter_email, reported_email, reports_driver, category, description)
+                SELECT :requestId, s.agreement_id, s.id, :rideDate, :reporter, :reported, :reportsDriver, :category, :description
                 FROM schedule s
                 JOIN weekdays w ON w.kind = s.kind AND w.id = s.id AND w.day_of_week = :weekday
                 WHERE ((CAST(:rideDate AS date) + s.leg_time) AT TIME ZONE 'America/Winnipeg')
@@ -201,25 +207,30 @@ public class UserReportRepository {
         return jdbc.update(sql, parameters(report)) == 1;
     }
 
-    public Optional<Boolean> matchesExistingRideRequest(PassengerReport report) {
+    public Optional<Boolean> matchesExistingRideRequest(RideReport report) {
         return jdbc.queryForList("""
                 SELECT conversation_id IS NULL AND agreement_id IS NOT DISTINCT FROM :agreementId
                     AND ride_listing_id IS NOT DISTINCT FROM :listingId AND ride_date IS NOT DISTINCT FROM :rideDate
-                    AND reported_email = :reported AND category = :category AND description = :description
+                    AND reported_email = :reported AND reports_driver = :reportsDriver
+                    AND category = :category AND description = :description
                 FROM user_reports
                 WHERE reporter_email = :reporter AND request_id = :requestId
                 """, parameters(report), Boolean.class).stream().findFirst();
     }
 
-    private MapSqlParameterSource parameters(PassengerReport report) {
+    private MapSqlParameterSource parameters(RideReport report) {
+        var people = report.participants();
         return new MapSqlParameterSource()
                 .addValue("requestId", report.requestId())
                 .addValue("agreementId", report.agreementId())
                 .addValue("listingId", report.listingId())
                 .addValue("rideDate", report.rideDate(), Types.DATE)
                 .addValue("weekday", report.rideDate().getDayOfWeek().name())
-                .addValue("reporter", report.reporterEmail())
-                .addValue("reported", report.reportedEmail())
+                .addValue("reportsDriver", people.reportsDriver())
+                .addValue("reporter", people.reporter())
+                .addValue("reported", people.reported())
+                .addValue("driver", people.driver())
+                .addValue("passenger", people.passenger())
                 .addValue("category", report.category())
                 .addValue("description", report.description());
     }
