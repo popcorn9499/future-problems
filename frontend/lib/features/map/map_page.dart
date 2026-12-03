@@ -358,7 +358,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
       if (!mounted ||
           _errorDialogOpen ||
           !_hasLoadError ||
-          !TickerMode.of(context) ||
+          !TickerMode.valuesOf(context).enabled ||
           ModalRoute.of(context)?.isCurrent == false) {
         return;
       }
@@ -1830,7 +1830,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (TickerMode.of(context) &&
+    if (TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false &&
         _hasLoadError &&
         !_errorDialogOpen) {
