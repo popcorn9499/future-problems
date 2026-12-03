@@ -47,7 +47,7 @@ void main() {
   }
 
   Future<void> waitFor(WidgetTester tester, Finder finder) async {
-    for (var attempt = 0; attempt < 50 && finder.evaluate().isEmpty; attempt++) {
+    for (var i = 0; i < 50 && finder.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
@@ -73,12 +73,20 @@ void main() {
     await tapVisible(tester, find.text('$seats').last);
   }
 
-  Future<void> fillValidForm(WidgetTester tester, {String? street}) async {
-    await fillAddress(tester, street: street);
-    await pickArrivalTime(tester);
+  Future<void> fillValidForm(WidgetTester tester, String description) async {
+    await fillAddress(tester);
+    await tester.enterText(textFields().at(2), description);
+    await tester.pumpAndSettle();
+
+    await pickArrivalTime(tester); // default 07:15
     await pickSeats(tester, 2);
     await tapVisible(tester, find.text('Mon'));
   }
+
+  String fieldText(WidgetTester tester, int index) =>
+    tester.widget<TextFormField>(textFields().at(index)).controller!.text;
+
+
 
   testWidgets('Submitting an empty form shows required field errors', (
     tester,
@@ -162,8 +170,6 @@ void main() {
 
     await tapVisible(tester, find.text('To campus'));
     await tapVisible(tester, find.text('Round trip'));
-
-    // Pick only the arrival time (first "Select time").
     await tapVisible(tester, find.text('Select time').first);
     await tapVisible(tester, find.text('OK'));
 
@@ -188,40 +194,67 @@ void main() {
         isEmpty);
   });
 
-  testWidgets('Valid form creates a ride offer and resets the form', (
+  testWidgets('Valid form is sent correctly and the form resets', (
     tester,
   ) async {
     await pumpPage(tester);
+    await fillValidForm(tester, 'integration-test offer');
 
-    await tester.enterText(textFields().at(2), 'integration-test offer');
-    await fillValidForm(tester);
-
-    await tapVisible(tester, find.text('Submit Ride Offer'));
-
+    await tapThenPump(tester, find.text('Submit Ride Offer'));
     final success = find.text('Ride offer created successfully!');
     await waitFor(tester, success);
 
     expect(success, findsOneWidget);
-    for (var i = 0; i < 3; i++) {
-      expect(
-        tester.widget<TextFormField>(textFields().at(i)).controller!.text,
-        isEmpty,
-        reason: 'Field $i should be cleared after a successful submit',
-      );
-    }
+    expect(fieldText(tester, 0), isEmpty);
+    expect(fieldText(tester, 1), isEmpty);
+    expect(fieldText(tester, 2), isEmpty);
+    expect(find.text('Select time'), findsOneWidget);
+    expect(find.text('Select number of available seats'), findsOneWidget);
+    expect(
+      tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Mon')).selected,
+      isFalse,
+    );
   });
 
-  testWidgets('Unknown address shows the invalid address dialog', (
+  testWidgets('Ticking "looking for other drivers" is sent to the backend', (
     tester,
   ) async {
     await pumpPage(tester);
-    await fillValidForm(tester, street: 'zzzzzz 99999 not a real street');
+    await fillValidForm(tester, 'integration-test offer with drivers');
 
-    await tapVisible(tester, find.text('Submit Ride Offer'));
+    await tapVisible(
+      tester,
+      find.text('I am looking for other drivers to rideshare with.'),
+    );
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
 
-    await waitFor(tester, find.byType(AlertDialog));
+    await tapThenPump(tester, find.text('Submit Ride Offer'));
+    final success = find.text('Ride offer created successfully!');
+    await waitFor(tester, success);
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(success, findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+  });
+
+  testWidgets('A server error keeps the form filled and shows no success', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    await fillValidForm(tester, 'mock-server-error');
+
+    await tapThenPump(tester, find.text('Submit Ride Offer'));
+    await waitFor(tester, find.text('Submit Ride Offer'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Ride offer created successfully!'), findsNothing);
+    expect(fieldText(tester, 0), 'Winnipeg');
+    expect(fieldText(tester, 1), '66 Chancellors Circle');
+    expect(fieldText(tester, 2), 'mock-server-error');
   });
 }

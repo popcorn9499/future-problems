@@ -76,6 +76,11 @@ jobs:
           CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
         run: dart run test_driver/run_registration_with_mock.dart integration_test/rides/ride_offer_page_test.dart
 
+      - name: Test ride request form
+        env:
+          CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
+        run: dart run test_driver/run_registration_with_mock.dart integration_test/rides/ride_request_page_test.dart
+
       - name: Show ChromeDriver log
         if: always()
         run: |

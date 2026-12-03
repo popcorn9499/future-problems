@@ -143,6 +143,82 @@ Future<void> main(List<String> args) async {
         response.statusCode = HttpStatus.badRequest;
         response.write(jsonEncode({'message': 'Invalid request'}));
       }
+    
+    } else if (request.method == 'POST' &&
+        request.uri.path == '/api/v1/rides/requests') {
+      try {
+        final body = await utf8.decoder.bind(request).join();
+        final data = jsonDecode(body) as Map<String, dynamic>;
+
+        if (data['description'] == 'mock-server-error') {
+          response.statusCode = HttpStatus.internalServerError;
+          response.write(jsonEncode({'message': 'Mock server error'}));
+        } else {
+          final problems = <String>[
+            if (data['rideType'] != 'arriving') 'rideType',
+            if (data['city'] != 'Winnipeg') 'city',
+            if (data['streetAddress'] != '66 Chancellors Circle') 'streetAddress',
+            if (data['arrivalTime'] != '07:15') 'arrivalTime',
+            if (data['departureTime'] != null) 'departureTime',
+            if (jsonEncode(data['daysOfWeek']) != '["MONDAY"]') 'daysOfWeek',
+            if (data['description'] != 'integration-test request') 'description',
+            if (data.containsKey('location')) 'location',
+          ];
+
+          if (problems.isEmpty) {
+            response.statusCode = HttpStatus.created;
+            response.write(jsonEncode({'requestId': 'mock-request-id', 'status': 'OPEN'}));
+          } else {
+            response.statusCode = HttpStatus.badRequest;
+            response.write(jsonEncode({'message': 'Unexpected fields: $problems'}));
+          }
+        }
+      } catch (_) {
+        response.statusCode = HttpStatus.badRequest;
+        response.write(jsonEncode({'message': 'Invalid request'}));
+      }
+    } else if (request.method == 'POST' &&
+        request.uri.path == '/api/v1/rides/offers') {
+      try {
+        final body = await utf8.decoder.bind(request).join();
+        final data = jsonDecode(body) as Map<String, dynamic>;
+
+        if (data['description'] == 'mock-server-error') {
+          response.statusCode = HttpStatus.internalServerError;
+          response.write(jsonEncode({'message': 'Mock server error'}));
+        } else {
+          final expectAskingForDrivers =
+              data['description'] == 'integration-test offer with drivers';
+
+          final problems = <String>[
+            if (data['rideType'] != 'arriving') 'rideType',
+            if (data['city'] != 'Winnipeg') 'city',
+            if (data['streetAddress'] != '66 Chancellors Circle') 'streetAddress',
+            if (data['arrivalTime'] != '07:15') 'arrivalTime',
+            if (data['departureTime'] != null) 'departureTime',
+            if (jsonEncode(data['daysOfWeek']) != '["MONDAY"]') 'daysOfWeek',
+            if (data['passengerNum'] != 2) 'passengerNum',
+            if (data['askingForDrivers'] != expectAskingForDrivers)
+              'askingForDrivers',
+            if (data['description'] != 'integration-test offer' &&
+                data['description'] != 'integration-test offer with drivers')
+              'description',
+            if (data.containsKey('location')) 'location',
+          ];
+
+          if (problems.isEmpty) {
+            response.statusCode = HttpStatus.created;
+            response.write(jsonEncode({'offerId': 'mock-offer-id', 'status': 'OPEN'}));
+          } else {
+            stdout.writeln('Ride offer rejected, bad fields: $problems');
+            response.statusCode = HttpStatus.badRequest;
+            response.write(jsonEncode({'message': 'Unexpected fields: $problems'}));
+          }
+        }
+      } catch (_) {
+        response.statusCode = HttpStatus.badRequest;
+        response.write(jsonEncode({'message': 'Invalid request'}));
+      }    
     } else {
       response.statusCode = HttpStatus.notFound;
       response.write(jsonEncode({'message': 'Unknown endpoint'}));
