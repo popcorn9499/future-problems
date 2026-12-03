@@ -1,0 +1,44 @@
+# Static Analysis Report
+This sprint, our team integrated static analysis into our development pipeline, with analysis being run on both the frontend and backend.
+
+## Tools and where they run
+
+Static analysis runs automatically in GitHub Actions on every push and pull request, for both the Java backend and the Flutter frontend.
+
+|  | Backend | Frontend |
+| --- | --- | --- |
+| Tool | PMD 7.17.0 (Maven) | `flutter analyze`, plus hyena\_dart for dead code and complexity |
+| Workflow | [`backend-ci.yml`](https://github.com/popcorn9499/future-problems/blob/master/.github/workflows/backend-ci.yml) | [`flutter-ci.yml`](https://github.com/popcorn9499/future-problems/blob/master/.github/workflows/flutter-integration.yml), job `flutter-analyze` |
+| Rules | PMD ruleset covering code style, design, error prone, best practices, multithreading and performance | `flutter_lints` plus project rules: `avoid_dynamic_calls`, `unawaited_futures`, `close_sinks`, `cancel_subscriptions`, `directives_ordering`, `require_trailing_commas` and others |
+| Output | PMD XML and HTML site report | CI log (text) and `analysis-report.html` artifact |
+| Pinned versions | PMD 7.17.0 | Flutter 3.47.7 (stable) |
+
+Lint rules report at info severity by default, while analyzer warnings and errors come from the compiler and can occur in any run. This run produced only infos, because the code compiles cleanly and has no analyzer warnings. The job runs flutter analyze --no-fatal-infos, so warnings and errors fail the build and infos are logged without blocking merges. \[TODO: confirm PMD's failure behavior, e.g. whether it fails on priority 1-2 or only reports.\]
+
+## Reports: 
+### Backend:
+
+See the artifact titled 'pmd-analysis-report' in this [recent backend CI run](https://github.com/popcorn9499/future-problems/actions/runs/47007662137) 
+
+- pmd-analysis-report contains pmd.xml and a subfolder titled 'site' that contains the html reports
+- Download, unzip, and open site/pmd.html in a browser
+
+### Frontend:
+
+See the artifact titled flutter-static-analysis-report in this [recent Flutter CI run](https://github.com/popcorn9499/future-problems/actions/runs/47007662045)
+
+- This artifact contains the hyena_dart report for dead code and complexity
+- Download, unzip, and open analysis.html in a browser
+
+See the flutter-analyze job in this [recent Flutter CI run](https://github.com/popcorn9499/future-problems/actions/runs/47007662045/job/143917022012)
+
+- Click on the 'analyze code' section to see the findings
+
+## Most significant finding
+
+The highest-severity finding in either report is a PMD warning about two backend classes, `RideOfferEntity` and `RideRequestEntity` (rule `ConstructorCallsOverridableMethod`, priority 1).
+
+When a new ride offer or request is created, the constructor calls another method, `updateDetails`, to fill in the fields. If a future class extended one of these and replaced that method, the replacement could run before the new class was ready, which causes confusing bugs. Currently, nothing extends either class so this can't happen as of right now. So as our project currently stands, the risk is quite low.
+
+Although the risk is low for our project, we still made the fix as it was quite easy. We moved the field-filling code into a `private` method that the constructor calls, so the problem can't appear later if someone does extend these classes. We didn't make `updateDetails` `final` instead, because JPA entities aren't allowed to have final methods.
+
