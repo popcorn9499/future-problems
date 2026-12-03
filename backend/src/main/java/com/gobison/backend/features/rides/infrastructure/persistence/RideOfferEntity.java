@@ -91,10 +91,16 @@ public class RideOfferEntity {
         userEmail = rideOffer.getUserId();
         status = rideOffer.getStatus();
         daysOfWeek = EnumSet.noneOf(DayOfWeek.class);
-        updateDetails(rideOffer);
+        applyDetails(rideOffer);
     }
 
-    void updateDetails(RideOffer rideOffer) {
+    //delegates to a private method so the constructor never calls an overridable one.
+    //now satisfies ConstructorCallsOverridableMethod rule
+    void updateDetails(RideOffer rideOffer) { 
+        applyDetails(rideOffer); 
+    }
+
+    private void applyDetails(RideOffer rideOffer) {
         var coordinates = rideOffer.getLocation();
         location = coordinates == null ? null
                 : new GeometryFactory(new PrecisionModel(), 4326).createPoint(
@@ -109,6 +115,7 @@ public class RideOfferEntity {
         passengerNum = rideOffer.getPassengerNum();
         askingForDrivers = rideOffer.isAskingForDrivers();
     }
+
 
     public RideOffer toDomain() {
         var ride = new RideOffer(

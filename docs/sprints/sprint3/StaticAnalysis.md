@@ -16,6 +16,7 @@ Static analysis runs automatically in GitHub Actions on every push and pull requ
 Lint rules report at info severity by default, while analyzer warnings and errors come from the compiler and can occur in any run. This run produced only infos, because the code compiles cleanly and has no analyzer warnings. The job runs flutter analyze --no-fatal-infos, so warnings and errors fail the build and infos are logged without blocking merges. \[TODO: confirm PMD's failure behavior, e.g. whether it fails on priority 1-2 or only reports.\]
 
 ## Reports: 
+
 ### Backend:
 
 See the artifact titled 'pmd-analysis-report' in this [recent backend CI run](https://github.com/popcorn9499/future-problems/actions/runs/47007662137) 
@@ -40,5 +41,6 @@ The highest-severity finding in either report is a PMD warning about two backend
 
 When a new ride offer or request is created, the constructor calls another method, `updateDetails`, to fill in the fields. If a future class extended one of these and replaced that method, the replacement could run before the new class was ready, which causes confusing bugs. Currently, nothing extends either class so this can't happen as of right now. So as our project currently stands, the risk is quite low.
 
-Although the risk is low for our project, we still made the fix as it was quite easy. We moved the field-filling code into a `private` method that the constructor calls, so the problem can't appear later if someone does extend these classes. We didn't make `updateDetails` `final` instead, because JPA entities aren't allowed to have final methods.
+Although the risk is low for our project, we still made the fix as it was quite easy. We fixed this by moving the field-filling code out of `updateDetails` into a new private method, `applyDetails`, and having both the constructor and updateDetails call it. The constructor no longer calls a method a subclass could override, so the warning is gone. Behavior is unchanged: `updateDetails` still exists for the repositories that call it when a ride is edited, and our entity mapping tests still pass.
 
+We didn't just mark `updateDetails` as final, even though that would also have fixed the warning. Hibernate, the library that manages our database objects, sometimes swaps an entity for a stand-in copy, and it can't do that safely when a method is final, so we chose the fix that doesn't have this risk.

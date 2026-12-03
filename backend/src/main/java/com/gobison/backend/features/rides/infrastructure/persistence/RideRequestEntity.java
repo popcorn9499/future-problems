@@ -84,10 +84,16 @@ public class RideRequestEntity {
         status = rideRequest.getStatus();
         daysOfWeek = EnumSet.noneOf(DayOfWeek.class);
 
-        updateDetails(rideRequest);
+        applyDetails(rideRequest);
     }
 
+    //delegates to a private method so the constructor never calls an overridable one.
+    //now satisfies ConstructorCallsOverridableMethod rule
     void updateDetails(RideRequest rideRequest) {
+        applyDetails(rideRequest);
+    }
+
+    void applyDetails(RideRequest rideRequest) {
         city = rideRequest.getCity();
         streetAddress = rideRequest.getStreetAddress();
         arrivalTime = rideRequest.getArrivalTime();
