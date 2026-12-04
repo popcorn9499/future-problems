@@ -112,7 +112,7 @@ public class RideRequestController {
 
         // Map single-leg postings.
         for (RideRequest single : singleLegs) {
-            responseLegs.add(RideRequestResponse.from(
+            responseLegs.add(RideRequestResponse.forListing(
                     List.of(single),
                     RidePosterResponse.from(owners.get(single.getUserId())),
                     joinStatusFor(List.of(single), joinStatuses)));
@@ -120,7 +120,7 @@ public class RideRequestController {
 
         // Map round trips as one response, including their join-request status.
         for (List<RideRequest> group : roundTripGroups.values()) {
-            responseLegs.add(RideRequestResponse.from(
+            responseLegs.add(RideRequestResponse.forListing(
                     group,
                     RidePosterResponse.from(owners.get(group.getFirst().getUserId())),
                     joinStatusFor(group, joinStatuses)));

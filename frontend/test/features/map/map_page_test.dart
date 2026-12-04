@@ -922,6 +922,41 @@ group('CarpoolMultiSourceMapPage profile popup', () {
   });
 
   group('CarpoolMultiSourceMapPage map', () {
+    testWidgets('centers the pickup area on the listing coordinates', (
+      tester,
+    ) async {
+      const latitude = 49.8951;
+      const longitude = -97.1384;
+      await pumpMapPage(
+        tester,
+        respond: (request) async => request.url.path.endsWith('/requests')
+            ? http.Response(
+                '{"requests":[{"city":"Winnipeg","location":'
+                '{"latitude":$latitude,"longitude":$longitude}}]}',
+                200,
+              )
+            : http.Response('{"offers":[]}', 200),
+      );
+
+      final marker = tester
+          .widget<MarkerLayer>(find.byType(MarkerLayer))
+          .markers
+          .single;
+      expect(marker.point.latitude, latitude);
+      expect(marker.point.longitude, longitude);
+      expect(marker.width, marker.height);
+      final area = find.descendant(
+        of: find.byWidget(marker.child),
+        matching: find.byType(AnimatedContainer),
+      );
+      final decoration = tester.widget<AnimatedContainer>(area).decoration;
+      expect((decoration as BoxDecoration).shape, BoxShape.circle);
+      expect(
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).options.maxZoom,
+        14,
+      );
+    });
+
     testWidgets('shows OpenStreetMap attribution', (WidgetTester tester) async {
       await pumpMapPage(tester);
 
