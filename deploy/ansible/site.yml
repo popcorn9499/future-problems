@@ -32,11 +32,9 @@
           - mail_password is defined and mail_password | length > 0 and not mail_password.startswith('REPLACE_')
           - ghcr_username is defined and ghcr_username | length > 0 and not ghcr_username.startswith('REPLACE_')
           - ghcr_read_token is defined and ghcr_read_token | length > 0 and not ghcr_read_token.startswith('REPLACE_')
-          - (not apache_manage_vhost | bool) or apache_legacy_sites_reviewed | bool
-          - legacy_backend_services_reviewed | bool
         fail_msg: >-
           Deployment is not configured. Review the Supabase connection details and encrypted vault,
-          then explicitly review the existing Apache sites and legacy backend services.
+          then verify the deployment inputs before continuing.
 
     - name: Check the configured Apache certificate and key
       ansible.builtin.stat:
@@ -215,19 +213,8 @@
         - "{{ backend_image }}"
         - "{{ frontend_image }}"
 
-    - name: Check whether the legacy service units are present
-      ansible.builtin.service_facts:
-
-    - name: Switch from the legacy deployment to containers
+    - name: Deploy the container stack
       block:
-        - name: Stop and disable reviewed legacy backend services
-          ansible.builtin.service:
-            name: "{{ item }}"
-            state: stopped
-            enabled: false
-          loop: "{{ legacy_backend_services }}"
-          when: item in ansible_facts.services
-
         - name: Start the selected Compose stack and wait for healthy services
           community.docker.docker_compose_v2:
             project_src: "{{ stack_directory }}"
@@ -280,16 +267,6 @@
               - "{{ apache_site_name }}"
           register: apache_site_enabled
           changed_when: "'Enabling site' in apache_site_enabled.stdout"
-          when: apache_manage_vhost | bool
-
-        - name: Disable the reviewed legacy Apache vhosts
-          ansible.builtin.command:
-            argv:
-              - a2dissite
-              - "{{ item }}"
-          loop: "{{ apache_legacy_sites }}"
-          register: apache_legacy_site_disabled
-          changed_when: "'disabling site' in apache_legacy_site_disabled.stdout or 'To activate the new configuration' in apache_legacy_site_disabled.stdout"
           when: apache_manage_vhost | bool
 
         - name: Validate the Apache configuration
@@ -387,17 +364,6 @@
             - apache_manage_vhost | bool
             - not previous_stack_environment.stat.exists
 
-        - name: Restore reviewed legacy Apache vhosts during rollback
-          ansible.builtin.command:
-            argv:
-              - a2ensite
-              - "{{ item }}"
-          loop: "{{ apache_legacy_sites }}"
-          failed_when: false
-          when:
-            - apache_manage_vhost | bool
-            - not previous_stack_environment.stat.exists
-
         - name: Check whether the restored Apache configuration is valid
           ansible.builtin.command:
             argv:
@@ -438,21 +404,11 @@
             wait_timeout: 180
           when: previous_stack_environment.stat.exists
 
-        - name: Restore reviewed legacy backend services during rollback
-          ansible.builtin.service:
-            name: "{{ item }}"
-            state: started
-            enabled: true
-          loop: "{{ legacy_backend_services }}"
-          when:
-            - not previous_stack_environment.stat.exists
-            - item in ansible_facts.services
-
-        - name: Report that cutover failed and rollback was attempted
+        - name: Report that container deployment failed and rollback was attempted
           ansible.builtin.fail:
             msg: >-
-              Container cutover failed. Ansible attempted to restore the reviewed Apache sites
-              and systemd backend services; inspect the preceding errors and server state.
+              Container deployment failed. Ansible attempted to restore the previous container
+              stack and managed Apache vhost; inspect the preceding errors and server state.
 
     - name: Remove the previous Compose environment backup after successful cutover
       ansible.builtin.file:
