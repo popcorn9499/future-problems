@@ -242,7 +242,7 @@
 
         - name: Verify the frontend responds locally
           ansible.builtin.uri:
-            url: "http://127.0.0.1:{{ frontend_host_port }}/"
+            url: "http://127.0.0.1:{{ nginx_host_port }}/"
             status_code: 200
             return_content: false
           register: frontend_response

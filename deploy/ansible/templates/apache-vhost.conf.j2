@@ -17,9 +17,7 @@
     RequestHeader set X-Forwarded-Proto "https"
     RequestHeader set X-Forwarded-Host "{{ domain_name }}"
 
-    ProxyPass        /api/ http://127.0.0.1:{{ backend_host_port }}/api/
-    ProxyPassReverse /api/ http://127.0.0.1:{{ backend_host_port }}/api/
-    ProxyPass        /     http://127.0.0.1:{{ frontend_host_port }}/
-    ProxyPassReverse /     http://127.0.0.1:{{ frontend_host_port }}/
+    ProxyPass        / http://127.0.0.1:{{ nginx_host_port }}/
+    ProxyPassReverse / http://127.0.0.1:{{ nginx_host_port }}/
 </VirtualHost>
 </IfModule>
