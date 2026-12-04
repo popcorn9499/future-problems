@@ -20,7 +20,7 @@ PMD runs in report-only mode. It generates the report on every build but doesn't
 
 ## Reports
 
-### Backend
+### Backend report
 
 See the artifact titled 'pmd-analysis-report' in this [recent backend CI run](https://github.com/popcorn9499/future-problems/actions/runs/47235457437)
 
@@ -28,7 +28,7 @@ See the artifact titled 'pmd-analysis-report' in this [recent backend CI run](ht
 
 - Download, unzip, and open site/pmd.html in a browser
 
-### Frontend
+### Frontend reports
 
 See the artifact titled flutter-static-analysis-report in this [recent Flutter CI run](https://github.com/popcorn9499/future-problems/actions/runs/47235457485)
 
@@ -41,7 +41,7 @@ See the flutter-analyze job in this [recent Flutter CI run](https://github.com/p
 
 ## Most significant finding & fixes
 
-### Backend
+### Backend findings and fixes
 
 When looking at the PMD analysis, we treated PMD priority 1 and 2 findings as high findings.
 
@@ -61,7 +61,7 @@ PMD flagged an error log in EmailService that called e.getMessage() inside the l
 
 See the commit containing the fix [here](https://github.com/popcorn9499/future-problems/commit/3a00cd76a8d44a67d79580e2aeddb3c1ac52a405).
 
-### Frontend
+### Frontend findings and fixes
 
 None of the frontend findings were high priority/severity and there were no warnings or errors.
 
