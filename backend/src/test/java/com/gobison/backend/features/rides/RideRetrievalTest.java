@@ -248,6 +248,36 @@ class RideRetrievalTest {
     }
 
     @Test
+    void requestsAcceptRoundTripAliases() throws Exception {
+        account(true);
+
+        for (String alias : List.of("roundTrip", "round_trip", "ROUNDTRIP")) {
+            clearInvocations(rideRequestRepository);
+            mvc.perform(get("/api/v1/rides/requests").with(user(email))
+                            .param("rideType", alias))
+                    .andExpect(status().isOk());
+            verify(rideRequestRepository).findFiltered(
+                    email, null, List.of(), RideType.ROUND_TRIP, null, null, "OPEN");
+        }
+    }
+
+    @Test
+    void bothBrowseEndpointsAcceptArriving() throws Exception {
+        account(true);
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email))
+                        .param("rideType", "arriving"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email))
+                        .param("rideType", "arriving"))
+                .andExpect(status().isOk());
+
+        verify(rideRequestRepository).findFiltered(
+                email, null, List.of(), RideType.ARRIVAL, null, null, "OPEN");
+    }
+
+    @Test
     void parsesAndForwardsRequestFilters() throws Exception {
         account(true);
 

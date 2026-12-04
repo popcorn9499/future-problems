@@ -3,6 +3,7 @@ package com.gobison.backend.features.rides.infrastructure.persistence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import com.gobison.backend.features.dashboard.DashboardTestData;
+import com.gobison.backend.features.rides.domain.model.RideType;
 import com.gobison.backend.features.rides.domain.repository.RideRequestRepository;
 import com.gobison.backend.features.user.domain.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,6 +46,27 @@ class RideRequestParticipantsTest {
     @BeforeEach
     void setUp() {
         data = new DashboardTestData(jdbc, users);
+    }
+
+    @Test
+    void roundTripFilterReturnsBothLegsAndSkipsOneWayRequests() {
+        String owner = data.createUser("Ride", "Owner");
+        entityManager.flush();
+
+        UUID trip = UUID.randomUUID();
+        String city = "Filter-" + trip;
+        UUID arrival = data.insertRequest(owner, city, "ARRIVAL", LocalTime.of(8, 0), null,
+                "OPEN", trip, DayOfWeek.MONDAY);
+        UUID departure = data.insertRequest(owner, city, "DEPARTURE", null, LocalTime.of(17, 0),
+                "OPEN", trip, DayOfWeek.MONDAY);
+        data.insertRequest(owner, city, "ARRIVAL", LocalTime.of(8, 0), null,
+                "OPEN", null, DayOfWeek.MONDAY);
+
+        var results = requests.findFiltered(null, city, List.of(), RideType.ROUND_TRIP,
+                null, null, "OPEN");
+
+        assertThat(results).extracting(ride -> ride.getRequestId())
+                .containsExactlyInAnyOrder(arrival, departure);
     }
 
     @Test
