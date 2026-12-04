@@ -11,6 +11,7 @@ on:
       - completed
     branches:
       - master
+      - dev
 
 permissions:
   actions: read
