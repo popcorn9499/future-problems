@@ -10,9 +10,9 @@ services:
       SUPABASE_DB_USERNAME: ${SUPABASE_DB_USERNAME:?set in .env}
     networks:
       - app
-    secrets:
-      - supabase_db_password
-      - mail_password
+    volumes:
+      - "${SECRETS_DIR:?set in .env}/supabase_db_password:/run/secrets/supabase_db_password:ro,Z"
+      - "${SECRETS_DIR:?set in .env}/mail_password:/run/secrets/mail_password:ro,Z"
 
   frontend:
     image: ${FRONTEND_IMAGE:?set in .env}
@@ -29,9 +29,3 @@ services:
 
 networks:
   app:
-
-secrets:
-  supabase_db_password:
-    file: "${SECRETS_DIR:?set in .env}/supabase_db_password"
-  mail_password:
-    file: "${SECRETS_DIR:?set in .env}/mail_password"
