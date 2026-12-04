@@ -93,4 +93,35 @@ class GetConversationsServiceTest {
         assertNull(summary.lastMessageAt());
         assertEquals(0L, summary.unreadCount());
     }
+
+    @Test
+    void sortsConversationsByLatestMessageNewestFirstAndKeepsEmptyConversationsLast() {
+        User currentUser = new User("alice@example.com", "hash", "Alice", "Smith", true);
+        User bob = new User("bob@example.com", "hash", "Bob", "Jones", true);
+        User carol = new User("carol@example.com", "hash", "Carol", "Lee", true);
+        User dave = new User("dave@example.com", "hash", "Dave", "Kim", true);
+        Conversation older = new Conversation("conv_old", List.of(currentUser.getEmail(), bob.getEmail()));
+        Conversation newer = new Conversation("conv_new", List.of(currentUser.getEmail(), carol.getEmail()));
+        Conversation empty = new Conversation("conv_empty", List.of(currentUser.getEmail(), dave.getEmail()));
+        Instant olderAt = Instant.parse("2026-11-18T12:00:00Z");
+        Instant newerAt = Instant.parse("2026-11-19T12:00:00Z");
+        when(conversationRepository.findConversations(currentUser.getEmail()))
+                .thenReturn(List.of(older, empty, newer));
+        when(userRepository.findByEmail(bob.getEmail())).thenReturn(Optional.of(bob));
+        when(userRepository.findByEmail(carol.getEmail())).thenReturn(Optional.of(carol));
+        when(userRepository.findByEmail(dave.getEmail())).thenReturn(Optional.of(dave));
+        when(messageRepository.retrieveLatestMsg(older.getId())).thenReturn(
+                Message.restore("msg_old", older.getId(), bob.getEmail(), "Older", olderAt, null));
+        when(messageRepository.retrieveLatestMsg(newer.getId())).thenReturn(
+                Message.restore("msg_new", newer.getId(), carol.getEmail(), "Newer", newerAt, null));
+        when(messageRepository.retrieveLatestMsg(empty.getId())).thenReturn(null);
+        when(messageRepository.countUnreadMessages(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(currentUser.getEmail())))
+                .thenReturn(0L);
+
+        List<ConversationSummaryResponse> summaries = service.getConversations(currentUser);
+
+        assertEquals(List.of("conv_new", "conv_old", "conv_empty"),
+                summaries.stream().map(ConversationSummaryResponse::conversationId).toList());
+    }
 }
