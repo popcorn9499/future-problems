@@ -6,21 +6,21 @@ The workflow is defined in [flutter-ci.yml](../.github/workflows/flutter-ci.yml)
 
 It checks the Flutter application in `gobison/`.
 
-## Triggers
+### Triggers
 
 The workflow runs on every push and when a pull request is opened, reopened, or updated.
 
 Push checks provide early feedback. Pull request checks help the team review changes before merging.
 
-## Environment
+### Environment
 
 The workflow runs on `ubuntu-latest` and uses Flutter `3.47.7` from the stable channel.
 
-## Flutter Checks
+### Flutter Checks
 
 The workflow contains two jobs:
 
-### Static analysis
+#### Static analysis
 
 1. Install dependencies with `flutter pub get`.
 2. Generate an HTML static analysis report using Hyena Dart.
@@ -29,13 +29,13 @@ The workflow contains two jobs:
 
 Hyena Dart and Flutter Analyzer are separate analysis tools. The uploaded HTML report contains Hyena Dart findings, while Flutter Analyzer findings are available in the GitHub Actions job logs.
 
-### Testing and coverage
+#### Testing and coverage
 
 1. Install dependencies with `flutter pub get`.
 2. Run tests and collect coverage with `flutter test --coverage`.
 3. Generate an HTML coverage report and upload the coverage files.
 
-## Flutter analyzer policy
+### Flutter analyzer policy
 
 Hyena Dart just generates an additional report, its findings are not configured as a CI quality gate.
 
@@ -45,7 +45,7 @@ Info-level findings remain visible in the CI logs but do not fail the workflow. 
 
 This allows the team to address existing style suggestions separately while keeping checks for warnings and errors active.
 
-## Flutter Results
+### Flutter Results
 
 Open the repository's Actions tab and select a Flutter CI run. Select the `flutter-check` job to view the logs for each step.
 
@@ -61,7 +61,10 @@ It does not prove that the code is correct or that every scenario has been teste
 The workflow is defined in [backend-ci.yml](../.github/workflows/backend-ci.yml).
 
 It builds, analyzes, and tests the Java backend in `backend/`.
-It runs on pushes and when pull requests are opened, reopened, or updated.
+
+### Triggers
+
+The workflow runs on pushes and when pull requests are opened, reopened, or updated.
 
 ### Test environment
 
