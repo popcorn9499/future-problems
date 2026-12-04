@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD024 -->
 # Continuous Integration
 
 ## Flutter CI
