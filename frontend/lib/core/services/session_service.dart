@@ -183,7 +183,7 @@ class SessionService {
       email: _currentUser!.email,
       verified: isVerified,
     );
-    SessionService.saveUser(user: tempUser);
+    await SessionService.saveUser(user: tempUser);
   }
 
   Future<void> logout() async {

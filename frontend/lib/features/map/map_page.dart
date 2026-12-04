@@ -242,7 +242,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
           ..clear()
           ..addAll(result);
       });
-      _loadMapMarkers();
+      await _loadMapMarkers();
     }
   }
 
@@ -267,7 +267,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
           _selectedArrivalTime = picked;
         }
       });
-      _loadMapMarkers();
+      await _loadMapMarkers();
     }
   }
 
