@@ -93,7 +93,7 @@ public class RideRequestEntity {
         applyDetails(rideRequest);
     }
 
-    void applyDetails(RideRequest rideRequest) {
+    private void applyDetails(RideRequest rideRequest) {
         city = rideRequest.getCity();
         streetAddress = rideRequest.getStreetAddress();
         arrivalTime = rideRequest.getArrivalTime();
