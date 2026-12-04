@@ -17,5 +17,5 @@ COPY --chown=10001:10001 --chmod=0555 deploy/backend-entrypoint.sh /app/entrypoi
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD-SHELL status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/v1/auth/me) && { [ "$status" = "200" ] || [ "$status" = "401" ]; }
+    CMD status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/v1/auth/me) && { [ "$status" = "200" ] || [ "$status" = "401" ]; }
 ENTRYPOINT ["/app/entrypoint.sh"]
