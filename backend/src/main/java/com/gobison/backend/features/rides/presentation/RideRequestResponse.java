@@ -20,7 +20,7 @@ public record RideRequestResponse(
         UUID departureId,
         String userId,
         String city,
-        String streetAddress,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String streetAddress,
         String arrivalTime,
         List<DayOfWeek> daysOfWeek,
         String description,
@@ -29,13 +29,14 @@ public record RideRequestResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL) RidePosterResponse poster, String joinRequestStatus) {
 
     public static RideRequestResponse from(List<RideRequest> savedLegs) {
-        return from(savedLegs, null, null);
+        return from(savedLegs, null, null, false);
     }
-    static RideRequestResponse from(List<RideRequest> savedLegs, RidePosterResponse poster) {
-        return from(savedLegs, poster, null);
+    static RideRequestResponse forListing(List<RideRequest> savedLegs, RidePosterResponse poster, String joinRequestStatus) {
+        return from(savedLegs, poster, joinRequestStatus, true);
     }
 
-    static RideRequestResponse from(List<RideRequest> savedLegs, RidePosterResponse poster, String joinRequestStatus) {
+    private static RideRequestResponse from(List<RideRequest> savedLegs, RidePosterResponse poster,
+                                       String joinRequestStatus, boolean listing) {
         var arrival = savedLegs.stream()
                 .filter(leg -> leg.getRideType() == RideType.ARRIVAL)
                 .findFirst().orElse(null);
@@ -55,13 +56,13 @@ public record RideRequestResponse(
                 departure == null ? null : departure.getRequestId(),
                 rideRequest.getUserId(),
                 rideRequest.getCity(),
-                rideRequest.getStreetAddress(),
+                listing ? null : rideRequest.getStreetAddress(),
                 arrival == null ? null
                         : arrival.getArrivalTime().format(DateTimeFormatter.ofPattern("HH:mm")),
                 rideRequest.getDaysOfWeek().stream().sorted().toList(),
                 rideRequest.getDescription(),
                 rideRequest.getStatus(),
-                rideRequest.getLocation(),
+                listing ? PickupArea.centerFor(rideRequest.getLocation()) : rideRequest.getLocation(),
                 poster, joinRequestStatus);
     }
 }
