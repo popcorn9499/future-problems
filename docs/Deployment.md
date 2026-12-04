@@ -11,8 +11,8 @@ The table describes the intended state after the container cutover; verify the c
 | Component | Version / purpose |
 | --- | --- |
 | Ubuntu | 24.04 |
-| Docker Compose | Runs the Flutter web frontend, Spring Boot backend, and PostGIS database |
-| PostgreSQL/PostGIS | Application database; persistent data is stored in a host directory under `/DockerContainers` |
+| Docker Compose | Runs the Flutter web frontend and Spring Boot backend |
+| Supabase | Hosts the PostgreSQL database; backend connects over TLS using Supabase's session pooler |
 | Apache | Retains ports 80/443, TLS certificates, and reverse proxy routing to loopback-only containers |
 
 ## Local development
@@ -48,7 +48,7 @@ The frontend uses `http://localhost:8080` as its default API URL. Override it wi
 
 GitHub Actions runs backend verification and Flutter analysis/tests on pushes and pull requests. CI uses Java 21, PostgreSQL 17, and Flutter 3.47.7 stable. After all required CI workflows succeed, `Container Deploy` builds and publishes commit-SHA-tagged images and uses Ansible to deploy `dev` to test and `master` to production.
 
-The old JAR upload/systemd and static-file rsync deployment steps have been replaced by Docker Compose and Ansible. Apache remains installed on the VPS and retains ports 80/443, certificates, and `ProxyPass` routing. See [Containerized Deployment](ContainerizedDeployment.md) for the actual Dockerfiles, Compose configuration, Ansible inventory/playbooks, GitHub secrets, database migration safeguards, and first-deployment checklist.
+The old JAR upload/systemd and static-file rsync deployment steps have been replaced by Docker Compose and Ansible. Apache remains installed on the VPS and retains ports 80/443, certificates, and `ProxyPass` routing. See [Containerized Deployment](ContainerizedDeployment.md) for the Dockerfiles, Compose configuration, Ansible inventory/playbooks, GitHub secrets, Supabase setup, database migration guidance, and first-deployment checklist.
 
 ## Run CI checks locally
 
@@ -59,4 +59,4 @@ The old JAR upload/systemd and static-file rsync deployment steps have been repl
 
 ## Deployment design
 
-Docker Compose makes the frontend and backend runtime reproducible alongside PostgreSQL. Apache remains the public edge proxy so the existing port 80/443 ownership, TLS certificates, and HTTPS behavior can be retained.
+Docker Compose makes the frontend and backend runtime reproducible. Supabase hosts PostgreSQL outside the VPS. Apache remains the public edge proxy so the existing port 80/443 ownership, TLS certificates, and HTTPS behavior can be retained.

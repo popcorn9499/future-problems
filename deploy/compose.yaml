@@ -1,41 +1,17 @@
 services:
-  db:
-    image: "postgis/postgis:${POSTGIS_TAG:?set in .env}"
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
-      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    volumes:
-      - "${POSTGRES_DATA_DIR:?set in .env}:/var/lib/postgresql/data"
-    secrets:
-      - postgres_password
-    networks:
-      - data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   backend:
     image: ${BACKEND_IMAGE:?set in .env}
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       SERVER_PORT: "8080"
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
-      SUPABASE_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:?set in .env}
-      SUPABASE_DB_USERNAME: ${POSTGRES_USER:?set in .env}
+      SUPABASE_DB_URL: ${SUPABASE_DB_URL:?set in .env}
+      SUPABASE_DB_USERNAME: ${SUPABASE_DB_USERNAME:?set in .env}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:?set in .env}:8080"
-    networks:
-      - data
     secrets:
-      - postgres_password
+      - supabase_db_password
       - mail_password
 
   frontend:
@@ -49,11 +25,8 @@ services:
       timeout: 5s
       retries: 3
 
-networks:
-  data:
-
 secrets:
-  postgres_password:
-    file: "${SECRETS_DIR:?set in .env}/postgres_password"
+  supabase_db_password:
+    file: "${SECRETS_DIR:?set in .env}/supabase_db_password"
   mail_password:
     file: "${SECRETS_DIR:?set in .env}/mail_password"

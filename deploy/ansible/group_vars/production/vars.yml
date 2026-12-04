@@ -5,8 +5,6 @@ apache_site_name: gobison-production-containers.conf
 domain_name: gobison.popicraft.net
 backend_host_port: 3000
 frontend_host_port: 8081
-postgres_db: gobison
-postgres_data_dir: /DockerContainers/postgres_Data
-postgres_storage_ready: false
+supabase_db_url: "jdbc:postgresql://REPLACE_WITH_SUPABASE_SESSION_POOLER_HOST:5432/postgres?sslmode=require"
 apache_tls_certificate_file: /etc/letsencrypt/live/popicraft.net-0001/fullchain.pem
 apache_tls_certificate_key_file: /etc/letsencrypt/live/popicraft.net-0001/privkey.pem

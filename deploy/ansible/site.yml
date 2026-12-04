@@ -26,46 +26,17 @@
           - environment_name in ['production', 'test']
           - backend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}$')
           - frontend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}-(production|test)$')
-          - postgres_storage_ready | bool
-          - postgres_data_dir is match('^/DockerContainers/.+')
-          - postgres_user is defined and postgres_user | length > 0 and not postgres_user.startswith('REPLACE_')
-          - postgres_password is defined and postgres_password | length > 0 and not postgres_password.startswith('REPLACE_')
+          - supabase_db_url is defined and supabase_db_url is match('^jdbc:postgresql://[^/]+/.+') and 'sslmode=require' in supabase_db_url and 'REPLACE_' not in supabase_db_url
+          - supabase_db_username is defined and supabase_db_username | length > 0 and not supabase_db_username.startswith('REPLACE_')
+          - supabase_db_password is defined and supabase_db_password | length > 0 and not supabase_db_password.startswith('REPLACE_')
           - mail_password is defined and mail_password | length > 0 and not mail_password.startswith('REPLACE_')
           - ghcr_username is defined and ghcr_username | length > 0 and not ghcr_username.startswith('REPLACE_')
           - ghcr_read_token is defined and ghcr_read_token | length > 0 and not ghcr_read_token.startswith('REPLACE_')
           - (not apache_manage_vhost | bool) or apache_legacy_sites_reviewed | bool
           - legacy_backend_services_reviewed | bool
         fail_msg: >-
-          Deployment is not configured. Review the environment variables and encrypted vault,
-          verify the PostgreSQL data directory, and explicitly review the existing Apache sites.
-
-    - name: Check that the selected PostgreSQL data directory exists
-      ansible.builtin.stat:
-        path: "{{ postgres_data_dir }}"
-      register: postgres_data_directory
-
-    - name: Check the PostgreSQL data directory's cluster version
-      ansible.builtin.stat:
-        path: "{{ postgres_data_dir }}/PG_VERSION"
-      register: postgres_version_file
-
-    - name: Read the PostgreSQL data directory's cluster version
-      ansible.builtin.slurp:
-        src: "{{ postgres_data_dir }}/PG_VERSION"
-      register: postgres_version_contents
-      when: postgres_version_file.stat.exists
-
-    - name: Refuse to start against an absent or incompatible PostgreSQL cluster
-      ansible.builtin.assert:
-        that:
-          - postgres_data_directory.stat.exists
-          - postgres_data_directory.stat.isdir
-          - postgres_version_file.stat.exists
-          - postgres_version_contents.content | b64decode | trim == postgres_major_version | string
-        fail_msg: >-
-          {{ postgres_data_dir }} must already contain a verified PostgreSQL cluster at major
-          version {{ postgres_major_version }}. Back up and restore/migrate the existing database
-          before deployment; this playbook intentionally does not initialize or copy database data.
+          Deployment is not configured. Review the Supabase connection details and encrypted vault,
+          then explicitly review the existing Apache sites and legacy backend services.
 
     - name: Check the configured Apache certificate and key
       ansible.builtin.stat:
@@ -112,25 +83,25 @@
         path: "{{ stack_directory }}/.env"
       register: previous_stack_environment
 
-    - name: Check for the previous database password file
+    - name: Check for the previous Supabase database password file
       ansible.builtin.stat:
-        path: "{{ stack_directory }}/secrets/postgres_password"
-      register: previous_postgres_password
+        path: "{{ stack_directory }}/secrets/supabase_db_password"
+      register: previous_supabase_db_password
 
     - name: Check for the previous mail password file
       ansible.builtin.stat:
         path: "{{ stack_directory }}/secrets/mail_password"
       register: previous_mail_password
 
-    - name: Preserve the previous database password
+    - name: Preserve the previous Supabase database password
       ansible.builtin.copy:
-        src: "{{ stack_directory }}/secrets/postgres_password"
-        dest: "{{ stack_directory }}/postgres-password.rollback"
+        src: "{{ stack_directory }}/secrets/supabase_db_password"
+        dest: "{{ stack_directory }}/supabase-db-password.rollback"
         remote_src: true
         owner: "10001"
         group: "10001"
         mode: "0400"
-      when: previous_postgres_password.stat.exists
+      when: previous_supabase_db_password.stat.exists
 
     - name: Preserve the previous mail password
       ansible.builtin.copy:
@@ -210,10 +181,10 @@
         group: root
         mode: "0700"
 
-    - name: Install the database password secret
+    - name: Install the Supabase database password secret
       ansible.builtin.template:
-        src: templates/postgres-password.j2
-        dest: "{{ stack_directory }}/secrets/postgres_password"
+        src: templates/supabase-db-password.j2
+        dest: "{{ stack_directory }}/secrets/supabase_db_password"
         owner: "10001"
         group: "10001"
         mode: "0400"
@@ -236,14 +207,13 @@
         state: present
       no_log: true
 
-    - name: Pull the exact application and database images before cutover
+    - name: Pull the exact application images before cutover
       community.docker.docker_image:
         name: "{{ item }}"
         source: pull
       loop:
         - "{{ backend_image }}"
         - "{{ frontend_image }}"
-        - "postgis/postgis:{{ postgis_tag }}"
 
     - name: Check whether the legacy service units are present
       ansible.builtin.service_facts:
@@ -266,6 +236,7 @@
               - compose.yaml
             pull: never
             state: present
+            remove_orphans: true
             wait: true
             wait_timeout: 180
 
@@ -358,17 +329,17 @@
             - previous_stack_environment.stat.exists
             - previous_compose_definition.stat.exists
 
-        - name: Restore the previous database password when one exists
+        - name: Restore the previous Supabase database password when one exists
           ansible.builtin.copy:
-            src: "{{ stack_directory }}/postgres-password.rollback"
-            dest: "{{ stack_directory }}/secrets/postgres_password"
+            src: "{{ stack_directory }}/supabase-db-password.rollback"
+            dest: "{{ stack_directory }}/secrets/supabase_db_password"
             remote_src: true
             owner: "10001"
             group: "10001"
             mode: "0400"
           when:
             - previous_stack_environment.stat.exists
-            - previous_postgres_password.stat.exists
+            - previous_supabase_db_password.stat.exists
 
         - name: Restore the previous mail password when one exists
           ansible.builtin.copy:
@@ -493,9 +464,9 @@
         path: "{{ stack_directory }}/compose.rollback.yaml"
         state: absent
 
-    - name: Remove the previous database password backup after successful cutover
+    - name: Remove the previous Supabase database password backup after successful cutover
       ansible.builtin.file:
-        path: "{{ stack_directory }}/postgres-password.rollback"
+        path: "{{ stack_directory }}/supabase-db-password.rollback"
         state: absent
 
     - name: Remove the previous mail password backup after successful cutover

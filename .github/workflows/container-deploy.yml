@@ -10,7 +10,7 @@ on:
     types:
       - completed
     branches:
-      - master
+#      - master
       - dev
 
 permissions:
@@ -113,39 +113,39 @@ jobs:
             API_BASE_URL=${{ env.API_BASE_URL }}
           tags: ghcr.io/${{ github.repository_owner }}/gobison-frontend:${{ github.event.workflow_run.head_sha }}-${{ env.DEPLOY_TARGET }}
 
-      - name: Install Ansible and deployment collection
-        run: |
-          python -m venv "$RUNNER_TEMP/ansible-venv"
-          "$RUNNER_TEMP/ansible-venv/bin/pip" install ansible-core==2.18.6
-          echo "$RUNNER_TEMP/ansible-venv/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/ansible-venv/bin/ansible-galaxy" collection install \
-            -r deploy-config/deploy/ansible/requirements.yml
-
-      - name: Configure SSH and Ansible Vault
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
-        run: |
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
-          chmod 600 "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
-          umask 077
-          printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/ansible-vault-password"
-          echo "ANSIBLE_PRIVATE_KEY_FILE=$HOME/.ssh/deploy_key" >> "$GITHUB_ENV"
-
-      - name: Deploy selected images with Ansible
-        env:
-          ANSIBLE_HOST_KEY_CHECKING: 'True'
-          ANSIBLE_LIMIT: ${{ env.DEPLOY_TARGET }}
-          BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-backend:${{ github.event.workflow_run.head_sha }}
-          FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-frontend:${{ github.event.workflow_run.head_sha }}-${{ env.DEPLOY_TARGET }}
-        run: |
-          ansible-playbook \
-            -i deploy-config/deploy/ansible/inventory.ini \
-            deploy-config/deploy/ansible/site.yml \
-            --limit "gobison-${ANSIBLE_LIMIT}" \
-            --vault-password-file "$RUNNER_TEMP/ansible-vault-password" \
-            --extra-vars "backend_image=$BACKEND_IMAGE frontend_image=$FRONTEND_IMAGE"
+#      - name: Install Ansible and deployment collection
+#        run: |
+#          python -m venv "$RUNNER_TEMP/ansible-venv"
+#          "$RUNNER_TEMP/ansible-venv/bin/pip" install ansible-core==2.18.6
+#          echo "$RUNNER_TEMP/ansible-venv/bin" >> "$GITHUB_PATH"
+#          "$RUNNER_TEMP/ansible-venv/bin/ansible-galaxy" collection install \
+#            -r deploy-config/deploy/ansible/requirements.yml
+#
+#      - name: Configure SSH and Ansible Vault
+#        env:
+#          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+#          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+#          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+#        run: |
+#          install -m 700 -d "$HOME/.ssh"
+#          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+#          chmod 600 "$HOME/.ssh/deploy_key"
+#          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+#          chmod 600 "$HOME/.ssh/known_hosts"
+#          umask 077
+#          printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/ansible-vault-password"
+#          echo "ANSIBLE_PRIVATE_KEY_FILE=$HOME/.ssh/deploy_key" >> "$GITHUB_ENV"
+#
+#      - name: Deploy selected images with Ansible
+#        env:
+#          ANSIBLE_HOST_KEY_CHECKING: 'True'
+#          ANSIBLE_LIMIT: ${{ env.DEPLOY_TARGET }}
+#          BACKEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-backend:${{ github.event.workflow_run.head_sha }}
+#          FRONTEND_IMAGE: ghcr.io/${{ github.repository_owner }}/gobison-frontend:${{ github.event.workflow_run.head_sha }}-${{ env.DEPLOY_TARGET }}
+#        run: |
+#          ansible-playbook \
+#            -i deploy-config/deploy/ansible/inventory.ini \
+#            deploy-config/deploy/ansible/site.yml \
+#            --limit "gobison-${ANSIBLE_LIMIT}" \
+#            --vault-password-file "$RUNNER_TEMP/ansible-vault-password" \
+#            --extra-vars "backend_image=$BACKEND_IMAGE frontend_image=$FRONTEND_IMAGE"
