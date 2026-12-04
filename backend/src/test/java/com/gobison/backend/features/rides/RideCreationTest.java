@@ -80,8 +80,8 @@ class RideCreationTest {
 
     private void account(boolean verified) {
         when(geocoder.locate(any(), any())).thenReturn(new GeoLocation(-97.138, 49.895));
-        when(userRepository.findByEmail(email))
-                .thenReturn(Optional.of(new User(email, "secret", "Ada", "Lovelace", verified)));
+        var account = new User(email, "secret", "Ada", "Lovelace", verified);
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(account));
         when(rideRequestRepository.create(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(rideOfferRepository.create(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -101,6 +101,41 @@ class RideCreationTest {
                 .andExpect(jsonPath("$.arrivalTime").value("08:30"))
                 .andExpect(jsonPath("$.daysOfWeek.length()").value(2))
                 .andExpect(jsonPath("$.daysOfWeek[0]").value("MONDAY"));
+    }
+
+    @Test
+    void createsPinnedListingsWithoutGeocoding() throws Exception {
+        account(true);
+        for (String path : new String[] {"requests", "offers"}) {
+            mvc.perform(post("/api/v1/rides/" + path)
+                            .with(user(email))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body.replace("\"streetAddress\":\" 123 Main \"", """
+                                    "location":{"latitude":49.88,"longitude":-97.12},"passengerNum":3
+                                    """)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.streetAddress").value("Pinned pickup"))
+                    .andExpect(jsonPath("$.location.latitude").value(49.88))
+                    .andExpect(jsonPath("$.location.longitude").value(-97.12));
+        }
+        verifyNoInteractions(geocoder);
+    }
+
+    @Test
+    void rejectsIncompleteOrInvalidPinsEvenWithAnAddress() throws Exception {
+        account(true);
+        for (String path : new String[] {"requests", "offers"}) {
+            for (String location : new String[] {"{}", "{\"latitude\":49}", "{\"latitude\":91,\"longitude\":-97}",
+                    "{\"latitude\":49,\"longitude\":181}"}) {
+                mvc.perform(post("/api/v1/rides/" + path)
+                                .with(user(email))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body.replace("\"status\":\"CLOSED\"",
+                                        "\"passengerNum\":3,\"location\":" + location)))
+                        .andExpect(status().isBadRequest());
+            }
+        }
+        verifyNoInteractions(geocoder, rideRequestRepository, rideOfferRepository);
     }
 
     @Test
@@ -134,7 +169,7 @@ class RideCreationTest {
     }
 
     @Test
-    void rejectsDeletedAccount() throws Exception {
+    void rejectsUnknownAccount() throws Exception {
         when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
         mvc.perform(post("/api/v1/rides/requests")
                         .with(user(email))
