@@ -35,7 +35,11 @@ Hyena Dart and Flutter Analyzer are separate analysis tools. The uploaded HTML r
 2. Run tests and collect coverage with `flutter test --coverage`.
 3. Generate an HTML coverage report and upload the coverage files.
 
-## Analyzer policy
+## Flutter analyzer policy
+
+Hyena Dart just generates an additional report, its findings are not configured as a CI quality gate.
+
+Flutter Analyzer uses the Flutter recommended lints ruleset provided by the flutter_lints package, along with additional project-specific lint rules configured in analysis_options.yaml.
 
 Info-level findings remain visible in the CI logs but do not fail the workflow. Warnings and errors still cause the analysis step to fail.
 
@@ -76,6 +80,12 @@ Hibernate uses `create-drop` to create tables when the application starts and dr
 4. Collect coverage with JaCoCo and generate reports during the `verify` phase.
 5. Upload test reports from `backend/target/surefire-reports/`, even if tests fail.
 6. Upload coverage reports from `backend/target/site/jacoco/` after a successful build.
+
+### Backend analyzer policy
+
+PMD generates static analysis reports using seven configured rule categories: Best Practices, Code Style, Design, Error Prone, Multithreading, Performance, and Security.
+
+PMD findings are reported for developer review but do not currently act as a build-failing quality gate.
 
 ### Backend Results
 
