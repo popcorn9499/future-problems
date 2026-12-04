@@ -1,0 +1,134 @@
+# Containerized Deployment
+
+This guide covers the Dockerfiles and Ansible deployment configuration under `deploy/`. Apache remains the public TLS endpoint; Supabase hosts PostgreSQL. The local Compose setup is for testing the containers without changing the existing VPS deployment.
+
+## Architecture
+
+```text
+Browser -- HTTPS :443 --> Apache on the VPS
+                              `-- all paths --> 127.0.0.1:8081 (production) or :8082 (test)
+                                                   |
+                                                   v
+                                                Nginx :80
+                                                  |-- /api/* --> backend:8080
+                                                  `-- /*      --> Flutter web assets
+
+Backend -- TLS --> Supabase PostgreSQL session pooler
+```
+
+Apache owns ports 80/443, certificates, the HTTP-to-HTTPS redirect, and one reverse-proxy target per vhost. Nginx serves the Flutter app and proxies API requests over the private Compose network. Only Nginx is published on a loopback host port; the backend has no host port.
+
+## Deployment files
+
+- `deploy/backend.Dockerfile` packages the Spring Boot application as a non-root Java 21 container.
+- `deploy/frontend.Dockerfile` builds Flutter web with `API_BASE_URL`, then copies the output into Nginx.
+- `deploy/nginx-frontend.conf` serves static files, supports Flutter client-side routes, and proxies `/api/` to the backend.
+- `deploy/compose.yaml` defines backend, frontend, private networking, and read-only credential mounts.
+- `deploy/compose.local.yaml` overrides the image configuration to build both images from the local repository.
+- `deploy/ansible/site.yml` validates inputs, deploys the selected images, manages Apache, and attempts rollback if cutover fails.
+- `deploy/ansible/group_vars/` contains non-secret shared and environment-specific settings. `deploy/ansible/examples/` has Vault variable templates.
+- `.github/workflows/container-deploy.yml` gates image builds on the CI workflows.
+
+Docker build context is the repository root, even though the Dockerfiles live in `deploy/`; `COPY` paths are relative to that context. `COPY --from=build` copies generated artifacts between Docker build stages.
+
+## Test locally with Docker Compose
+
+Use a non-production Supabase project with the GoBison schema already prepared. The backend validates the schema (`ddl-auto=validate`) and will exit if it cannot connect or the schema is missing.
+
+1. Copy the sample configuration and edit it:
+
+   ```sh
+   cp deploy/.env.local.example deploy/.env.local
+   ```
+
+   Set `SUPABASE_DB_URL` to the Supabase session-pooler JDBC URL with SSL enabled, and set `SUPABASE_DB_USERNAME` to the exact username shown by Supabase. Do not put the database password in the URL.
+2. Create `deploy/secrets/supabase_db_password` and `deploy/secrets/mail_password`. These are mounted read-only into the backend. On Fedora, Compose applies a private SELinux label (`:Z`). Ensure the files are readable by the container's UID/GID `10001`:
+
+   ```sh
+   sudo chown root:10001 deploy/secrets/supabase_db_password deploy/secrets/mail_password
+   sudo chmod 0440 deploy/secrets/supabase_db_password deploy/secrets/mail_password
+   ```
+
+   Use a Supabase password for the selected test project and a Gmail App Password for mail. Keep these files private; `.gitignore` excludes `deploy/secrets/` and `deploy/.env.local`.
+3. From the repository root, build and start both containers:
+
+   ```sh
+   sudo docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml \
+     -f deploy/compose.local.yaml \
+     up --build -d
+   ```
+
+   Open `http://localhost:3000` (or the configured `NGINX_HOST_PORT`). Nginx serves the frontend and routes `/api/` to the backend inside Docker.
+4. Inspect the services and logs:
+
+   ```sh
+   sudo docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml ps
+   sudo docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml logs -f
+   ```
+
+5. Stop the local stack when finished:
+
+   ```sh
+   sudo docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml down
+   ```
+
+For direct Docker builds instead of Compose, run these from the repository root:
+
+```sh
+sudo docker build -f deploy/backend.Dockerfile -t gobison-backend:local .
+sudo docker build -f deploy/frontend.Dockerfile \
+  --build-arg API_BASE_URL=http://localhost:3000 \
+  -t gobison-frontend:local .
+```
+
+## Supabase and environment configuration
+
+Use the Supabase **Session pooler** connection details, including the displayed host, port, database, and username. The JDBC URL should use `sslmode=require`; keep its password in the Vault file for Ansible deployments or `deploy/secrets/supabase_db_password` for local Compose. Check Supabase network restrictions and confirm the VPS can make outbound TLS connections.
+
+Keep test and production data isolated; separate Supabase projects are preferred. If migrating an existing database, take and verify backups, migrate the schema and data, and verify them in Supabase before switching application traffic. The playbook does not migrate database data or initialize the schema.
+
+Environment defaults are in:
+
+| Environment | Compose project | Nginx host port | Supabase JDBC URL |
+| --- | --- | ---: | --- |
+| Production | `gobison-production` | `8081` | `deploy/ansible/group_vars/production/vars.yml` |
+| Test | `gobison-test` | `8082` | `deploy/ansible/group_vars/test/vars.yml` |
+
+Replace the placeholder pooler host before deployment. Review the Apache certificate paths, existing vhost names, and backend systemd service names on the VPS; Ansible intentionally requires explicit review flags before disabling legacy sites or services.
+
+## Ansible and Vault setup
+
+The inventory targets `popicraft.net` as `deploybot` over SSH port `2525`. Confirm the account has narrowly scoped non-interactive sudo access and that Docker Engine plus the Docker Compose v2 plugin are already installed. Ansible does not install or replace Docker Engine.
+
+1. From `deploy/ansible`, install the collection and check playbook syntax:
+
+   ```sh
+   ansible-galaxy collection install -r requirements.yml
+   ansible-playbook -i inventory.ini site.yml --syntax-check
+   ```
+
+2. Set each environment's real Supabase JDBC URL and confirm the Apache TLS paths, exact legacy site names, and exact legacy backend service names in `group_vars/`.
+3. Copy the appropriate example Vault files, replace placeholders, and encrypt them. Ansible prompts for a Vault password; use the same password for both environment files and store it in a password manager:
+
+   ```sh
+   cp examples/production-vault.yml /tmp/gobison-production-vault.yml
+   cp examples/test-vault.yml /tmp/gobison-test-vault.yml
+   # Edit both temporary files with the real credentials.
+   ansible-vault encrypt /tmp/gobison-production-vault.yml \
+     --output group_vars/production/vault.yml
+   ansible-vault encrypt /tmp/gobison-test-vault.yml \
+     --output group_vars/test/vault.yml
+   ```
+
+   Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
+4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
+
+Ansible writes protected host-side password files under `/opt/gobison/<environment>/secrets/`, pulls exact application images, starts the Compose stack, verifies Nginx, then updates and validates Apache. Review the playbook and server state before the first cutover; keep the old deployment available for rollback.
+
+## GitHub Actions status
+
+`container-deploy.yml` builds and pushes SHA-tagged backend and frontend images only after the required CI workflows succeed. At present, its `master` trigger is commented out and its Ansible install/configure/deploy steps are commented out, so it does not deploy containers automatically.
