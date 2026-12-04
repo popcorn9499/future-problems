@@ -14,6 +14,7 @@ import '../../profile/presentation/profile_popup.dart';
 import '../../profile/profile_service.dart';
 import '../dashboard_controller.dart';
 import '../dashboard_service.dart';
+import 'passenger_report_dialog.dart';
 import 'pending_join_requests_dialog.dart';
 import '../../join_rides/join_request_service.dart';
 
@@ -82,8 +83,38 @@ class _DashboardPageState extends State<DashboardPage> {
 
   void _reloadAgreements() => _dashboardController.loadAgreements();
   
-  void _showProfile(AgreementMember member) =>
-    showProfilePopup(context, member: member, currentUserId: widget.user.id, service: _profiles);
+  void _showProfile(AgreementMember member, RideAgreement agreement) {
+    final reporterId = widget.user.email.trim().toLowerCase();
+    final reportedId = member.id.trim().toLowerCase();
+    final drivers = agreement.drivers.map((driver) => driver.id.trim().toLowerCase()).toSet();
+    final passengers = agreement.passengers.map((passenger) => passenger.id.trim().toLowerCase()).toSet();
+
+    final reportsDriver = passengers.contains(reporterId) && drivers.contains(reportedId);
+    final reportsPassenger = drivers.contains(reporterId) && passengers.contains(reportedId);
+    final canReport = agreement.id?.isNotEmpty == true &&
+        agreement.listingId.isNotEmpty &&
+        reporterId.isNotEmpty &&
+        reportedId.isNotEmpty &&
+        reporterId != reportedId &&
+        (reportsDriver || reportsPassenger);
+    showProfilePopup(
+      context,
+      member: member,
+      currentUserId: widget.user.id,
+      service: _profiles,
+      reportActionBuilder: canReport
+          ? (_) => RideReportButton(
+              label: reportsDriver ? 'Report driver' : 'Report passenger',
+              builder: (_) => RideReportDialog(
+                agreement: agreement,
+                target: RideReportTarget(member.id, isDriver: reportsDriver),
+                reportedName: member.fullName,
+                controller: _dashboardController,
+              ),
+            )
+          : null,
+    );
+  }
 
   void _showPendingJoinRequests(List<RideAgreement> group) {
     showDialog<void>(
@@ -416,12 +447,14 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 }
 
+typedef _MemberTap = void Function(AgreementMember member, RideAgreement agreement);
+
 class _MemberTapScope extends InheritedWidget {
   const _MemberTapScope({required this.onTap, required super.child});
 
-  final ValueChanged<AgreementMember> onTap;
+  final _MemberTap onTap;
 
-  static ValueChanged<AgreementMember>? maybeOf(BuildContext context) =>
+  static _MemberTap? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_MemberTapScope>()?.onTap;
 
   @override
@@ -534,6 +567,7 @@ class _TicketCard extends StatelessWidget {
           _MemberSection(
             label: agreement.drivers.length > 1 ? 'DRIVERS' : 'DRIVER',
             members: agreement.drivers,
+            agreement: agreement,
             currentUserId: currentUserId,
           ),
         if (hasDrivers && hasPassengers) const SizedBox(height: 10),
@@ -543,6 +577,7 @@ class _TicketCard extends StatelessWidget {
                 ? 'PASSENGERS'
                 : 'PASSENGER',
             members: agreement.passengers,
+            agreement: agreement,
             currentUserId: currentUserId,
           ),
       ],
@@ -1095,11 +1130,13 @@ class _MemberSection extends StatelessWidget {
   const _MemberSection({
     required this.label,
     required this.members,
+    required this.agreement,
     required this.currentUserId,
   });
 
   final String label;
   final List<AgreementMember> members;
+  final RideAgreement agreement;
   final String currentUserId;
 
   @override
@@ -1128,6 +1165,7 @@ class _MemberSection extends StatelessWidget {
             for (final member in members)
               _MemberChip(
                 member: member,
+                agreement: agreement,
                 isCurrentUser: member.id == currentUserId,
               ),
           ],
@@ -1140,10 +1178,12 @@ class _MemberSection extends StatelessWidget {
 class _MemberChip extends StatelessWidget {
   const _MemberChip({
     required this.member,
+    required this.agreement,
     required this.isCurrentUser,
   });
 
   final AgreementMember member;
+  final RideAgreement agreement;
   final bool isCurrentUser;
 
   @override
@@ -1237,7 +1277,7 @@ class _MemberChip extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => onTap(member),
+          onTap: () => onTap(member, agreement),
           child: chip,
         ),
       ),
