@@ -24,22 +24,22 @@ PMD runs in report-only mode. It generates the report on every build but doesn't
 
 See the artifact titled `pmd-analysis-report` in this [recent backend CI run](https://github.com/popcorn9499/future-problems/actions/runs/47235457437)
 
-- `pmd-analysis-report` contains `pmd.xml` and a subfolder titled `site` that contains the html reports
+- `pmd-analysis-report` contains `pmd.xml` and a subfolder titled `site` that contains the html reports.
 
-- Download, unzip, and open `site/pmd.html` in a browser
+- Download, unzip, and open `site/pmd.html` in a browser.
 
 ### Frontend reports
 
 See the artifact titled `flutter-static-analysis-report` in this [recent Flutter CI run](https://github.com/popcorn9499/future-problems/actions/runs/47235457485)
 
-- This artifact contains the Hyena Dart report for dead code and complexity
-- Download, unzip, and open `analysis-report.html` in a browser
+- This artifact contains the Hyena Dart report for dead code and complexity.
+- Download, unzip, and open `analysis-report.html` in a browser.
 
 See the `flutter-analyze` job in this [recent Flutter CI run](https://github.com/popcorn9499/future-problems/actions/runs/47235457485/job/144713247218)
 
-- Click on the `analyze code` section to see the findings
+- Click on the `analyze code` section to see the findings.
 
-## Most significant finding & fixes
+## Most significants finding & fixes
 
 ### Backend findings and fixes
 
@@ -47,7 +47,7 @@ When looking at the PMD analysis, we treated PMD priority 1 and 2 findings as hi
 
 The highest-severity finding in all reports is a priority 1 PMD warning `ConstructorCallsOverridableMethod` about two backend classes, `RideOfferEntity` and `RideRequestEntity`.
 
-When a new ride offer or request is created, the constructor calls another method, `updateDetails`, to fill in the fields. If a future class extended one of these and replaced that method, the replacement could run before the new class was ready, which causes confusing bugs. Currently, nothing extends either class so this can't happen as of right now. So as our project currently stands, the risk is quite low.
+When a new ride offer or request is created, the constructor calls another method, `updateDetails`, to fill in the fields. If a future class extended one of these and replaced that method, the replacement could run before the new class was ready, which causes confusing bugs. As our project stands now, nothing extends either class, meaning this can't happen currently.
 
 Although the risk is low for our project, we still made the fix as it was quite easy. We fixed this by moving the field-filling code out of `updateDetails` into a new private method, `applyDetails`, and having both the constructor and `updateDetails` call it. The constructor no longer calls a method a subclass could override, so the warning is gone. Behavior is unchanged: `updateDetails` still exists for the repositories that call it when a ride is edited, and our entity mapping tests still pass.
 
@@ -69,7 +69,7 @@ We did fix the `unawaited_futures` findings in `map_page.dart`, `session_service
 
 See the commit with the fix [here](https://github.com/popcorn9499/future-problems/commit/b7af6e1ce7a125f5862d56adce793b6aeaef7bac).
 
-## Rejected findings & false positives
+## Rejected findings
 
 ### Backend
 
@@ -85,6 +85,6 @@ PMD flags any interface with just one method, because that kind of interface cou
 
 We decided not to address the frontend findings (other than unawaited futures) as they were all low priority and mostly style issues. There were a couple of findings that could be considered worth fixing but we decided against it, for the following reasons:
 
-- `avoid_dynamic_calls`: places where we read values from server responses without checking their type. Most are in the login and map code, where a bad response is caught by a try/catch and shown as an error message instead of crashing. Changing this code close to the deadline risked adding new bugs
+- `avoid_dynamic_calls`: places where we read values from server responses without checking their type. Most are in the login and map code, where a bad response is caught by a try/catch and shown as an error message instead of crashing. Changing this code close to the deadline risked adding new bugs.
 
-- `deprecated_member_use`: we are using `TickerMode.of` which is deprecated, but still works. CI uses a fixed Flutter version, so it won't break until we upgrade
+- `deprecated_member_use`: we are using `TickerMode.of` which is deprecated, but still works. CI uses a fixed Flutter version, so it won't break until we upgrade.
