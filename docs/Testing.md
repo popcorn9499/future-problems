@@ -12,11 +12,11 @@ We test in layers. Most tests are fast and don't need a database or a browser, a
 | Controller | One Spring controller with the real security rules, services mocked | Backend |
 | Integration (backend) | Real service and repository code against PostgreSQL | Backend |
 | Widget | Flutter pages rendered with fake services | Frontend |
-| Browser integration | The real app in Chrome against a mock backend: registration, email verification and the ride forms |
+| Browser integration | The real app in Chrome against a mock backend: registration, email verification and the ride forms | Frontend
 
 ## Backend
 
-Tools: JUnit, Mockito, Spring Boot test support (`@WebMvcTest`, `@SpringBootTest`), `spring-security-test`, and AssertJ in one file. Test packages mirror the production code (`auth`, `dashboard`, `joinrides`, `livechat`,`reporting`, `rides`, `user`).
+Tools: JUnit, Mockito, Spring Boot test support (`@WebMvcTest`, `@SpringBootTest`), `spring-security-test`, and AssertJ in one file. Test packages mirror the production code (`auth`, `dashboard`, `joinrides`, `livechat`, `reporting`, `rides`, `user`).
 
 ### Unit tests
 
@@ -28,8 +28,8 @@ Services and repository classes are tested with Mockito. Most of the effort goes
 - **Messaging:** conversations can't be created with yourself or with a missing user. Message pages use a cursor and a limit, with separate errors for a missing conversation and a non-participant, and the fetch limit doesn't overflow at the integer maximum. Marking messages read returns the updated ids.
 - **Rides:** owners can read and edit their own request or offer, but not after someone else has joined. Round trips update both legs and keep their ids. An edit is dropped if the address lookup is cancelled or a participant joins between checks.
 - **Join requests:** the submit, review, and cancel services each have their own test class.
-    - submitting created a pending request with the right role (a passenger for an offer, a driver for a ride request). It is rejected for an unknown or unverified user, a missing or closed posting, your own posting, a duplicate request, or a user who is already in the agreement.
-    - accepting creates the agreement (or reuses the existing one) and adds the joiner. It fails if the request isn't pending, the caller isn't the owner, or the posting is closed/full. Taking the last seat marks the offer full. Declining still works when the posting is full.
+  - submitting created a pending request with the right role (a passenger for an offer, a driver for a ride request). It is rejected for an unknown or unverified user, a missing or closed posting, your own posting, a duplicate request, or a user who is already in the agreement.
+  - accepting creates the agreement (or reuses the existing one) and adds the joiner. It fails if the request isn't pending, the caller isn't the owner, or the posting is closed/full. Taking the last seat marks the offer full. Declining still works when the posting is full.
 - **Reviews:** `UserReviewServiceTest` checks that only users who share a ride agreement can review each other, that deleted users keep their existing ratings but can't be reviewed, that comments are shown anonymously, and that your own review is included on your own profile.
 - **Transactions:** `RideWriterTransactionTest` wraps the writer in a real transaction proxy and checks that the two legs of a round trip commit together or roll back together.
 - **Geocoding:** `NominatimGeocoderTest` mocks the HTTP client and clock, so the real service is never called. It checks that only Canadian, confident matches are accepted, and that results are cached and expire. It also checks that failures aren't cached, that calls are spaced out, and that concurrent identical lookups are merged.
@@ -44,7 +44,7 @@ Instead of testing business logic (the unit tests do that), these tests check th
 - **Access:** a request without a session gets 401 and never reaches the service, and wrong HTTP methods and unknown paths are refused.
 - **Input:** invalid or malformed input is rejected with 400 before the service is called.
 - **Outcomes:** the status code matches what happened: 2xx for success (204 for deletes), 403 for a non-owner or an unverified or deleted account, 404 for missing records, and 409 for conflicts such as a duplicate email or a join request that isn't pending.
-- **Responses:** the JSON fields match what the frontend expects, and errors don't expose internal details to the client. The dashboard test asserts the exact field count so nothing new leaks into the response. 
+- **Responses:** the JSON fields match what the frontend expects, and errors don't expose internal details to the client. The dashboard test asserts the exact field count so nothing new leaks into the response.
 
 ### Integration tests
 
@@ -101,7 +101,7 @@ The backend uses JaCoCo, configured in `pom.xml`. The agent attaches during `tes
 
 Where to find the reports:
 
-- **On GitHub:** open the run in the Actions tab and scroll to Artifacts at the bottom. `flutter-coverage` (from Flutter CI) contains `html/index.html`, and `backend-coverage` (from Backend CI) contains `index.html`. Download, unzip and open the HTML file in a browser.
+- **On GitHub:** open the run in the Actions tab and scroll to Artifacts at the bottom. `flutter-coverage` (from Flutter CI) contains `html/index.html`, and `backend-coverage` (from Backend CI) contains `index.html`. Download, unzip and open the HTML files in a browser.
 - **Locally, frontend:** run `flutter test --coverage` in `frontend/`. The raw data is `frontend/coverage/lcov.info`. For the HTML version, run `genhtml coverage/lcov.info --output-directory coverage/html` (needs `lcov` installed) and open `frontend/coverage/html/index.html`.
 - **Locally, backend:** run `./mvnw verify` in `backend/` and open `backend/target/site/jacoco/index.html`.
 

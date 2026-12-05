@@ -1,0 +1,134 @@
+# Sprint 3
+
+## Sprint Summary
+
+This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in. Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration.
+
+## Completed Work
+
+### New features
+- request to join other user's postings and approve/decline incoming join requests on your postings
+- report other users in your ride arrangements
+- report users that you've chatted with
+- leave reviews for users in your ride arrangements
+- leave ride arrangements that you've joined
+- view other user's profiles from the dashboard and map
+
+### Improvements & fixes
+- improved map UI making it more user-friendly
+- stopped map page from displaying closed postings
+- dashboard now refreshes data appropriately
+- refactored large dashboard frontend page file
+- added unread messages counter to the app sidebar and ordered chats from most to least recent
+- when a user deletes their account, their active postings no longer show on the map
+- added a map location picker to ride offer/request creation forms
+- allow users to cancel their pending join requests
+- implemented sprint 2 feedback by reducing duplicate code in backend ride requests and ride offer files
+- improved error handling for session timeouts
+- added static analysis to both frontend and backend CI workflows
+
+## Testing status
+
+[![Backend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/)
+[![Frontend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/)
+
+The team currently uses a combination of unit, integration, and frontend widget tests to verify the functionality of our application, and all tests are run upon pushes and pull requests through our CI pipeline.
+
+See our [testing documentation](../../Testing.md) for more details about our testing approach for GoBison.
+
+### Regression testing
+
+We run the full regression suite on every push and pull request. Changes to
+shared features such as login can affect several workflows, and the full
+suite is practical to run. On commit `0034e15`, the longest workflow took just over 4 minutes.
+
+- Backend CI runs Maven tests for the API, services, and database layer.
+  For example, the logout test checks that the old session receives HTTP 401
+  when it tries to access the account again.
+- Flutter CI runs static analysis, unit tests, and widget tests, including
+  tests for the dashboard, ride requests, and ride offers.
+- Flutter Integration Tests checks registration, email verification, and ride offer/request creation in
+  Chrome using a mock backend.
+
+If a test fails, the developer can find the failed assertion in the GitHub
+Actions log and reproduce it locally. Pushing a fix runs the suite again.
+
+TODO: link to coverage evidence
+
+### Remaining gaps
+
+There are some testing gaps in our project that we are aware of. 
+
+Our frontend integration tests only run against a mock, therefore nothing tests the real frontend against the real backend together. We acknowledge that this is not ideal, but time constraints caused us to prioritize other types of tests.
+
+Another frontend gap that exists is the fact that our frontend integration coverage is quite narrow. We lack integration tests for areas like the map and messages, which leaves some elements only covered by widget tests.
+
+One more frontend gap is browser coverage. Our Flutter browser integration tests only run using Chrome, which leaves behaviour on other browsers like Edge or Firefox, untested.
+
+In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. It would be unlikely (but of course, possible) that a user would accept two different requests that fast, and therefore we decided to prioritize adding more tests for other areas in the interest of time.
+
+### Sprint 2 gaps
+
+**Layouts only tested at one size:** This gap was addressed somewhat, as we have a few tests now using different sized screens. The map filter bar wraps on a 440px wide screen, the ride request page's pickup map actions fit at 360x640, and the profile popup opens on a phone-sized screen. However, there are still some pages that are not tested on smaller screen sizes and we know that this is a major gap.
+
+**Missing frontend integration tests:** This was addressed, as our frontend integration tests grew from 11 to 30 tests. We do however acknowledge that there is still some missing coverage here (dashboard, map, messages) that should have been addressed.
+
+**Low coverage for ride logic persistence files:** This was addressed, our instruction coverage went from 42% to 62% and our branch coverage went from 17% to 48%. However, it should be noted that there were some new tests added surrounding ride logic to account for new functionality, which may have brought these numbers up. We should still aim for higher coverage in this area.
+
+**No performance testing:** This was addressed, as we performed load testing this sprint. See the below section for the approach and results.
+
+**Accessibility testing:** Unfortunately, these tests had to be deferred to prioritize other work this sprint. We acknowledge that these are still important tests, and that if time permitted, they should have been added.
+
+## Load testing
+
+TODO: link to load testing configuration/scripts
+
+TODO: link to final load testing report
+
+## Performance investigation
+
+This sprint, we completed a targeted investigation on the ride filter in our map.
+
+[See the full performance investigation report here.](performance_investigation.md)
+
+## Security analysis
+
+This sprint, our team integrated static analysis tools into our development pipeline. The tools include Flutter analyze and Hyena Dart in the frontend, and PMD static code analyzer in the backend.
+
+[See the details and findings in our static analysis report here.](StaticAnalysis.md)
+
+## Docker/DockerHub
+
+TODO: link to docker config and published images
+
+TODO: link to docker documentation
+
+## Deployment & CI/CD
+
+[See our live deployment here.](https://gobison.popicraft.net/)
+
+[Deployment documentation and CD configuration can be seen here.](../../Deployment.md)
+
+[See our CI documentation and configuration here.](.../../Ci.md)
+
+## Final documentation
+
+TODO: link to architecture diagram
+
+[See our current README for a project overview and other important information.](.../.../../README.md)
+
+[Our API is documented in Postman, and can be viewed here](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account)
+
+For a more detailed look at our project and local developer setup instructions, see the following documentation:
+
+[Flutter frontend documentation](.../../Frontend.md)
+
+[Backend documentation](.../../Backend.md)
+
+## Feedback & reflection
+
+TODO: identify significant feedback addressed since sprint 2
+
+TODO: final reflection
+
+## Known limitations
