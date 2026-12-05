@@ -60,6 +60,20 @@ class DashboardService {
     );
   }
 
+  Future<void> leaveArrangement(String agreementId) async {
+    final id = Uri.encodeComponent(agreementId);
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/api/v1/dashboard/agreements/$id/membership',
+    );
+    final response = await _client.delete(uri);
+    if (response.statusCode != 204) {
+      throw http.ClientException(
+        'Leaving the ride arrangement failed (${response.statusCode}).',
+        uri,
+      );
+    }
+  }
+
   Future<RideReportDates?> getReportDates({
     required String agreementId,
     required String listingId,
@@ -122,4 +136,3 @@ class DashboardService {
     }
   }
 }
-
