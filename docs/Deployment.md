@@ -44,6 +44,59 @@ Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL. The database schema mu
 
 The frontend uses `http://localhost:8080` as its default API URL. Override it with `--dart-define=API_BASE_URL=<url>` if needed.
 
+### Set up PostgreSQL/PostGIS locally with Docker
+
+Use a local PostgreSQL 17 container with PostGIS when you need a complete database instead of Supabase. This setup is for development and testing only.
+
+From the repository root, start a new database:
+
+```sh
+docker run -d --name gobison-postgres \
+  -e POSTGRES_DB=gobison \
+  -e POSTGRES_USER=gobison \
+  -e POSTGRES_PASSWORD=gobison \
+  -p 127.0.0.1:5433:5432 \
+  -v gobison-postgis-data:/var/lib/postgresql/data \
+  -v "$PWD/deploy/postgres-init.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro" \
+  postgis/postgis:17-3.5
+```
+
+The init script runs automatically only when the named volume is first created. It enables PostGIS and creates the users, ride, agreement, chat, and review tables required by the application.
+
+Configure `backend/local.properties` for the local database:
+
+```properties
+SUPABASE_DB_URL=jdbc:postgresql://127.0.0.1:5433/gobison
+SUPABASE_DB_USERNAME=gobison
+SUPABASE_DB_PASSWORD=gobison
+MAIL_PASSWORD=<gmail-app-password>
+```
+
+The backend expects `ddl-auto=validate`, so stop containers before the schema changes and rebuild the database if the init script or migrations change. Verify the database and PostGIS extension:
+
+```sh
+docker exec gobison-postgres psql -U gobison -d gobison \
+  -c "SELECT postgis_full_version();"
+docker exec gobison-postgres psql -U gobison -d gobison \
+  -c "\dt"
+```
+
+The container is isolated on `127.0.0.1:5433` and is not used by the Dockerized frontend/backend Compose stack unless its environment variables point to `jdbc:postgresql://host.docker.internal:5433/gobison` (or a Docker-network database service).
+
+To stop and restart the database without deleting data:
+
+```sh
+docker stop gobison-postgres
+docker start gobison-postgres
+```
+
+To delete both the local database container and its volume, first stop and remove the container, then remove the named volume:
+
+```sh
+docker rm -f gobison-postgres
+docker volume rm gobison-postgis-data
+```
+
 ## Dockerized local testing
 
 Use Docker Compose to test the frontend and backend together in containers. Use a non-production Supabase project with the GoBison schema already prepared.
