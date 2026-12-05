@@ -32,7 +32,7 @@ public class EmailService {
             logger.info("Verification code email successfully sent to recipient: {}", recipient);
 
         } catch (MailException e) {
-            logger.error("Failed to send verification code email to recipient: {}. Reason: {}", recipient, e.getMessage(), e);
+            logger.error("Failed to send verification code email to recipient: {}", recipient, e);
             throw e;
         }
     }
