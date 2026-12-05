@@ -17,7 +17,7 @@ The table describes the intended state after the container cutover; verify the c
 
 ## Local development
 
-Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL. The database schema must already exist; Hibernate validates it rather than creating it.
+Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL/PostGIS 17. On startup, Flyway creates the schema on an empty database; Hibernate validates it afterwards.
 
 1. Copy `backend/local.properties.example` to `backend/local.properties`. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USERNAME`, and `SUPABASE_DB_PASSWORD` for your PostgreSQL database, and set `MAIL_PASSWORD` to the Gmail SMTP app password. This file is git-ignored; do not commit credentials.
 2. Build the backend JAR:
@@ -57,11 +57,10 @@ docker run -d --name gobison-postgres \
   -e POSTGRES_PASSWORD=gobison \
   -p 127.0.0.1:5433:5432 \
   -v gobison-postgis-data:/var/lib/postgresql/data \
-  -v "$PWD/deploy/postgres-init.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro" \
   postgis/postgis:17-3.5
 ```
 
-The init script runs automatically only when the named volume is first created. It enables PostGIS and creates the users, ride, agreement, chat, and review tables required by the application.
+Start the backend against this empty database. Flyway enables PostGIS and creates the users, ride, agreement, chat, and review tables on first startup.
 
 Configure `backend/local.properties` for the local database:
 
@@ -72,7 +71,7 @@ SUPABASE_DB_PASSWORD=gobison
 MAIL_PASSWORD=<gmail-app-password>
 ```
 
-The backend expects `ddl-auto=validate`, so stop containers before the schema changes and rebuild the database if the init script or migrations change. Verify the database and PostGIS extension:
+The backend expects `ddl-auto=validate`; use a new Flyway migration for schema changes rather than changing the schema by hand. Verify the database and PostGIS extension:
 
 ```sh
 docker exec gobison-postgres psql -U gobison -d gobison \
@@ -90,12 +89,16 @@ docker stop gobison-postgres
 docker start gobison-postgres
 ```
 
-To delete both the local database container and its volume, first stop and remove the container, then remove the named volume:
+For an existing, non-empty database, Flyway's `baseline-on-migrate` setting records the current schema as the initial baseline instead of running the initial schema migration. Confirm the schema is already current before starting the application against it. Back up important data first.
+
+To delete the local database container and its data:
 
 ```sh
 docker rm -f gobison-postgres
 docker volume rm gobison-postgis-data
 ```
+
+Application schema is managed by Flyway migrations in `backend/src/main/resources/db/migration/`. The older SQL files in `backend/db/migrations/` are historical manual migrations and are not run by Flyway.
 
 ## Dockerized local testing
 

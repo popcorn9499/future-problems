@@ -33,7 +33,7 @@ Docker build context is the repository root, even though the Dockerfiles live in
 
 ## Test locally with Docker Compose
 
-Use a non-production Supabase project with the GoBison schema already prepared. The backend validates the schema (`ddl-auto=validate`) and will exit if it cannot connect or the schema is missing.
+Use a non-production Supabase project. Flyway manages the schema on new databases and Hibernate validates it (`ddl-auto=validate`) afterwards. On startup against a non-empty database, Flyway baselines it instead of running the initial schema migration; confirm its schema is current before connecting.
 
 1. Copy the sample configuration and edit it:
 
@@ -89,7 +89,7 @@ sudo docker build -f deploy/frontend.Dockerfile \
 
 Use the Supabase **Session pooler** connection details, including the displayed host, port, database, and username. The JDBC URL should use `sslmode=require`; keep its password in the Vault file for Ansible deployments or `deploy/secrets/supabase_db_password` for local Compose. Check Supabase network restrictions and confirm the VPS can make outbound TLS connections.
 
-Keep test and production data isolated; separate Supabase projects are preferred. If migrating an existing database, take and verify backups, migrate the schema and data, and verify them in Supabase before switching application traffic. The playbook does not migrate database data or initialize the schema.
+Keep test and production data isolated; separate Supabase projects are preferred. If migrating an existing database, take and verify backups, migrate the data, and verify it in Supabase before switching application traffic. Flyway applies versioned schema migrations when the backend starts; the playbook does not migrate database data.
 
 Environment defaults are in:
 
