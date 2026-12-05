@@ -55,12 +55,23 @@
 
   tasks:
     - name: Install the Docker SDK and Apache
-      ansible.builtin.apt:
-        name:
-          - python3-docker
-          - apache2
-        state: present
-        update_cache: true
+      block:
+        - name: Install the Docker SDK and Apache packages
+          ansible.builtin.apt:
+            name:
+              - python3-docker
+              - apache2
+            state: present
+            update_cache: true
+      rescue:
+        - name: Email package installation failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve package installation failure status
+          ansible.builtin.fail:
+            msg: >-
+              Package installation failed on {{ inventory_hostname }}.
+              Review the preceding Ansible error and deployment failure email status.
 
     - name: Ensure Docker is enabled and running
       ansible.builtin.service:
@@ -206,12 +217,23 @@
       no_log: true
 
     - name: Pull the exact application images before cutover
-      community.docker.docker_image:
-        name: "{{ item }}"
-        source: pull
-      loop:
-        - "{{ backend_image }}"
-        - "{{ frontend_image }}"
+      block:
+        - name: Pull the exact application images
+          community.docker.docker_image:
+            name: "{{ item }}"
+            source: pull
+          loop:
+            - "{{ backend_image }}"
+            - "{{ frontend_image }}"
+      rescue:
+        - name: Email image pull failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve image pull failure status
+          ansible.builtin.fail:
+            msg: >-
+              Application image pull failed on {{ inventory_hostname }}.
+              Review the preceding Ansible error and deployment failure email status.
 
     - name: Deploy the container stack
       block:
@@ -236,6 +258,16 @@
           retries: 12
           delay: 5
           until: frontend_response.status == 200
+
+        - name: Verify the backend auth route responds through the frontend proxy
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/api/v1/auth/me"
+            status_code: 401
+            return_content: false
+          register: backend_smoke_test
+          retries: 12
+          delay: 5
+          until: backend_smoke_test.status == 401
 
         - name: Enable the Apache proxy modules
           ansible.builtin.command:
@@ -283,7 +315,78 @@
             state: reloaded
           when: apache_manage_vhost | bool
 
+        - name: Verify the Apache HTTP vhost redirects to HTTPS
+          ansible.builtin.uri:
+            url: "http://{{ domain_name }}/"
+            follow_redirects: none
+            status_code: 301
+            return_content: false
+          register: apache_http_redirect
+          retries: 12
+          delay: 5
+          until: apache_http_redirect.status == 301
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache redirect targets this HTTPS vhost
+          ansible.builtin.assert:
+            that:
+              - apache_http_redirect.location == 'https://' ~ domain_name ~ '/'
+            fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
+          when: apache_manage_vhost | bool
+
+        - name: Verify the Apache HTTPS vhost serves the frontend with a valid certificate
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/"
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: apache_https_frontend
+          retries: 12
+          delay: 5
+          until: apache_https_frontend.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the backend auth route through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/me"
+            validate_certs: true
+            status_code: 401
+            return_content: false
+          register: apache_https_backend
+          retries: 12
+          delay: 5
+          until: apache_https_backend.status == 401
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify backend database access through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/login"
+            method: POST
+            validate_certs: true
+            body_format: json
+            body:
+              email: ansible-healthcheck@invalid.example
+              password: invalid-healthcheck-password
+            status_code: 401
+            return_content: false
+          register: apache_https_database
+          retries: 12
+          delay: 5
+          until: apache_https_database.status == 401
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
       rescue:
+        - name: Email container deployment failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
         - name: Restore the previous Compose environment when one exists
           ansible.builtin.copy:
             src: "{{ stack_directory }}/.env.rollback"
@@ -404,11 +507,12 @@
             wait_timeout: 180
           when: previous_stack_environment.stat.exists
 
-        - name: Report that container deployment failed and rollback was attempted
+        - name: Preserve deployment failure status after rollback
           ansible.builtin.fail:
             msg: >-
               Container deployment failed. Ansible attempted to restore the previous container
-              stack and managed Apache vhost; inspect the preceding errors and server state.
+              stack and managed Apache vhost; inspect the preceding errors, server state, and
+              deployment failure email status.
 
     - name: Remove the previous Compose environment backup after successful cutover
       ansible.builtin.file:
@@ -435,3 +539,88 @@
         path: "{{ stack_directory }}/apache-vhost.rollback"
         state: absent
       when: apache_manage_vhost | bool
+
+- name: Run tagged GoBison health checks
+  hosts: gobison
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Check HTTP redirect, Apache HTTPS, and proxied application routes
+      block:
+        - name: Verify the Apache HTTP vhost redirects to HTTPS
+          ansible.builtin.uri:
+            url: "http://{{ domain_name }}/"
+            follow_redirects: none
+            status_code: 301
+            return_content: false
+          register: test_apache_http_redirect
+          retries: 12
+          delay: 5
+          until: test_apache_http_redirect.status == 301
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache redirect targets this HTTPS vhost
+          ansible.builtin.assert:
+            that:
+              - test_apache_http_redirect.location == 'https://' ~ domain_name ~ '/'
+            fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
+
+        - name: Verify the Apache HTTPS vhost serves the frontend with a valid certificate
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/"
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: test_apache_https_frontend
+          retries: 12
+          delay: 5
+          until: test_apache_https_frontend.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the backend auth route through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/me"
+            validate_certs: true
+            status_code: 401
+            return_content: false
+          register: test_apache_https_backend
+          retries: 12
+          delay: 5
+          until: test_apache_https_backend.status == 401
+          delegate_to: localhost
+          become: false
+
+        - name: Verify backend database access through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/login"
+            method: POST
+            validate_certs: true
+            body_format: json
+            body:
+              email: ansible-healthcheck@invalid.example
+              password: invalid-healthcheck-password
+            status_code: 401
+            return_content: false
+          register: test_apache_https_database
+          retries: 12
+          delay: 5
+          until: test_apache_https_database.status == 401
+          delegate_to: localhost
+          become: false
+
+      rescue:
+        - name: Email standalone health-check failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve standalone health-check failure status
+          ansible.builtin.fail:
+            msg: >-
+              Health checks failed for {{ environment_name }} at {{ domain_name }}.
+              Failed check: {{ deployment_failure_task }}.
+              Details: {{ deployment_failure_message }}.
+              Review the deployment failure email status.
+      tags:
+        - never
+        - Test

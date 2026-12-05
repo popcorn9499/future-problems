@@ -33,7 +33,7 @@ Docker build context is the repository root, even though the Dockerfiles live in
 
 ## Test locally with Docker Compose
 
-Use a non-production Supabase project with the GoBison schema already prepared. The backend validates the schema (`ddl-auto=validate`) and will exit if it cannot connect or the schema is missing.
+Use a non-production Supabase project. Flyway manages the schema on new databases and Hibernate validates it (`ddl-auto=validate`) afterwards. On startup against a non-empty database, Flyway baselines it instead of running the initial schema migration; confirm its schema is current before connecting.
 
 1. Copy the sample configuration and edit it:
 
@@ -89,7 +89,7 @@ sudo docker build -f deploy/frontend.Dockerfile \
 
 Use the Supabase **Session pooler** connection details, including the displayed host, port, database, and username. The JDBC URL should use `sslmode=require`; keep its password in the Vault file for Ansible deployments or `deploy/secrets/supabase_db_password` for local Compose. Check Supabase network restrictions and confirm the VPS can make outbound TLS connections.
 
-Keep test and production data isolated; separate Supabase projects are preferred. If migrating an existing database, take and verify backups, migrate the schema and data, and verify them in Supabase before switching application traffic. The playbook does not migrate database data or initialize the schema.
+Keep test and production data isolated; separate Supabase projects are preferred. If migrating an existing database, take and verify backups, migrate the data, and verify it in Supabase before switching application traffic. Flyway applies versioned schema migrations when the backend starts; the playbook does not migrate database data.
 
 Environment defaults are in:
 
@@ -136,7 +136,23 @@ On Ubuntu, create or edit the file with `sudo visudo -f /etc/sudoers.d/ansible-d
    Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
 4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
 
-Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the Compose stack, verifies Nginx, then updates and validates Apache. The playbook and inventory stay on the Ansible control machine; only the configured stack files and runtime data are placed on the VPS.
+Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the stack, and checks Nginx plus the Apache HTTP-to-HTTPS redirect and HTTPS frontend/API routes before completing cutover. The standalone health-check play is tagged `Test` and runs from the Ansible control machine. It validates the redirect target, HTTPS certificate and frontend response, backend auth route, and database access via a login request with an invalid `.example` account (expected `401`; no data is changed).
+
+To run only the standalone checks, from `deploy/ansible`, select the environment with `--limit`. These commands run checks only; they do not deploy images or change the stack:
+
+```sh
+# Test environment
+ansible-playbook -i inventory.ini site.yml \
+  --limit test --tags Test \
+  --private-key ~/.ssh/deployKey --ask-vault-pass
+
+# Production environment
+ansible-playbook -i inventory.ini site.yml \
+  --limit production --tags Test \
+  --private-key ~/.ssh/deployKey --ask-vault-pass
+```
+
+The test and production checks target separate domains and stacks, as configured in `group_vars/test/` and `group_vars/production/`. The invalid `.example` login probe should return `401` without changing data in either environment. Package installation, image-pull, stack cutover, and standalone health-check failures trigger an email to the recipients listed in `deployment_notification_recipients` in `group_vars/all.yml` (currently `logan@popicraft.net`), sent from `gobison.uofm@gmail.com` using its encrypted `mail_password` Gmail App Password. Add more email addresses to that YAML list to notify additional recipients. The Ansible control machine must be able to connect to `smtp.gmail.com:587`; install the `community.general` collection with `ansible-galaxy collection install -r requirements.yml`. The playbook and inventory stay on the Ansible control machine; only the configured stack files and runtime data are placed on the VPS.
 
 ## GitHub Actions status
 
