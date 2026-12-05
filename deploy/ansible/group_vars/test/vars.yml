@@ -1,6 +1,6 @@
 ---
 compose_project_name: gobison-test
-stack_directory: /opt/gobison/test
+stack_directory: /DockerContainers/gobison/test
 apache_site_name: gobison-test-containers.conf
 domain_name: test.gobison.popicraft.net
 nginx_host_port: 8082
