@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
@@ -142,6 +144,21 @@ class JoinRequestIntegrationTest {
         data.addMember(agreementId, owner, "DRIVER");
 
         assertFalse(agreements.removeMember(agreementId, owner));
+        assertEquals(1, agreements.countMembers(agreementId, "DRIVER"));
+    }
+
+    @Test
+    void leaveServiceRejectsOwnerAndPreservesTheirMembership() {
+        UUID offerId = data.simpleOffer(owner);
+        long agreementId = data.insertAgreementForOffer(offerId);
+        data.addMember(agreementId, owner, "DRIVER");
+
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> leaveRideArrangementService.leave(agreementId, owner)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
         assertEquals(1, agreements.countMembers(agreementId, "DRIVER"));
     }
 

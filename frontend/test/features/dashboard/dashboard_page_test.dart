@@ -339,6 +339,35 @@ void main() {
     expect(button, findsNothing);
   });
 
+  testWidgets('keeps arrangement visible and reports failure when leaving fails', (tester) async {
+    final client = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/dashboard/agreements') {
+        return _ok([
+          {
+            ..._agreement(id: 24, createdByCurrentUser: false),
+            'listingType': 'REQUEST',
+          },
+        ]);
+      }
+      if (request.method == 'GET') return http.Response('[]', 200);
+      return http.Response('Not a member', 404);
+    });
+
+    await _pumpPage(tester, client);
+    await tester.pumpAndSettle();
+    final button = find.text('Leave arrangement');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave arrangement').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not leave the arrangement. Refresh to check your ride.'), findsOneWidget);
+    expect(button, findsOneWidget);
+    expect(find.text('You left the ride arrangement.'), findsNothing);
+  });
+
   for (final kind in ['offer', 'request']) {
     testWidgets('confirms a single $kind cancellation before sending it', (tester) async {
       var cancelled = false;
