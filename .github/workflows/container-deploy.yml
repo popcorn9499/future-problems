@@ -10,7 +10,7 @@ on:
     types:
       - completed
     branches:
-#      - master
+      - master
       - dev
 
 permissions:
@@ -99,7 +99,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: source
-          file: ${{ github.workspace }}/source/deploy/backend.Dockerfile
+          file: ${{ githubAPI_BASE_URL.workspace }}/source/deploy/backend.Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/gobison-backend:${{ github.event.workflow_run.head_sha }}
 
