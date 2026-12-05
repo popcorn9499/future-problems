@@ -106,6 +106,8 @@ public class SecurityConfiguration {
                                                 .authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/agreements")
                                                 .authenticated()
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/dashboard/agreements/*/membership")
+                                                .authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/agreements/*/report-dates").authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/dashboard/agreements/*/reports").authenticated()
 

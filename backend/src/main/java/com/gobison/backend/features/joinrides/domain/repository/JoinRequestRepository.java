@@ -30,7 +30,9 @@ public interface JoinRequestRepository {
 
     Optional<JoinRequest> updateStatus(Long joinId, String status);
 
-        boolean isMemberOfOffer(UUID offerId, String userEmail);
+    int deleteActiveRequestsForArrangement(Long agreementId, String userEmail);
+
+    boolean isMemberOfOffer(UUID offerId, String userEmail);
     
     Optional<JoinRequest> findByIdForUpdate(Long joinId);
 
