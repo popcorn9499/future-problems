@@ -1,5 +1,4 @@
 ---
-ansible_become: true
 ansible_python_interpreter: /usr/bin/python3
 apache_manage_vhost: true
 apache_tls_options_file: /etc/letsencrypt/options-ssl-apache.conf

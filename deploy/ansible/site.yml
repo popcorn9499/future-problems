@@ -327,6 +327,7 @@
           until: apache_http_redirect.status == 301
           when: apache_manage_vhost | bool
           delegate_to: localhost
+          become: false
 
         - name: Verify the Apache redirect targets this HTTPS vhost
           ansible.builtin.assert:
@@ -347,6 +348,7 @@
           until: apache_https_frontend.status == 200
           when: apache_manage_vhost | bool
           delegate_to: localhost
+          become: false
 
         - name: Verify the backend auth route through Apache HTTPS
           ansible.builtin.uri:
@@ -360,6 +362,7 @@
           until: apache_https_backend.status == 401
           when: apache_manage_vhost | bool
           delegate_to: localhost
+          become: false
 
         - name: Verify backend database access through Apache HTTPS
           ansible.builtin.uri:
@@ -378,6 +381,7 @@
           until: apache_https_database.status == 401
           when: apache_manage_vhost | bool
           delegate_to: localhost
+          become: false
 
       rescue:
         - name: Email container deployment failure
@@ -554,6 +558,7 @@
           delay: 5
           until: test_apache_http_redirect.status == 301
           delegate_to: localhost
+          become: false
 
         - name: Verify the Apache redirect targets this HTTPS vhost
           ansible.builtin.assert:
@@ -572,6 +577,7 @@
           delay: 5
           until: test_apache_https_frontend.status == 200
           delegate_to: localhost
+          become: false
 
         - name: Verify the backend auth route through Apache HTTPS
           ansible.builtin.uri:
@@ -584,6 +590,7 @@
           delay: 5
           until: test_apache_https_backend.status == 401
           delegate_to: localhost
+          become: false
 
         - name: Verify backend database access through Apache HTTPS
           ansible.builtin.uri:
@@ -601,6 +608,7 @@
           delay: 5
           until: test_apache_https_database.status == 401
           delegate_to: localhost
+          become: false
 
       rescue:
         - name: Email standalone health-check failure
@@ -610,7 +618,9 @@
           ansible.builtin.fail:
             msg: >-
               Health checks failed for {{ environment_name }} at {{ domain_name }}.
-              Review the preceding errors and deployment failure email status.
+              Failed check: {{ deployment_failure_task }}.
+              Details: {{ deployment_failure_message }}.
+              Review the deployment failure email status.
       tags:
         - never
         - Test
