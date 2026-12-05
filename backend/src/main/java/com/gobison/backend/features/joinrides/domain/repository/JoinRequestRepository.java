@@ -41,4 +41,8 @@ public interface JoinRequestRepository {
     List<JoinRequest> findByUserEmailAndRequestId(String userEmail, Collection<UUID> requestIds);
     
     List<JoinRequest> findPendingByPostingOwnerEmail(String ownerEmail);
+
+    int deletePendingForOffer(UUID offerId, String userEmail);
+
+    int deletePendingForRequest(UUID requestId, String userEmail);
 }

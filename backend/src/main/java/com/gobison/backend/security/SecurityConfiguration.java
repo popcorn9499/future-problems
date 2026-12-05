@@ -136,6 +136,9 @@ public class SecurityConfiguration {
                                                         "/api/v1/rides/join-requests/*/reject")
                                                 .authenticated()
 
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/rides/offers/*/join-offers",
+                                                        "/api/v1/rides/requests/*/join-requests").authenticated()
+
                                                 .anyRequest().denyAll())
 
                                 .exceptionHandling(exceptions -> exceptions
