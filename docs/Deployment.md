@@ -44,6 +44,53 @@ Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL. The database schema mu
 
 The frontend uses `http://localhost:8080` as its default API URL. Override it with `--dart-define=API_BASE_URL=<url>` if needed.
 
+## Dockerized local testing
+
+Use Docker Compose to test the frontend and backend together in containers. Use a non-production Supabase project with the GoBison schema already prepared.
+
+1. Copy the local Compose configuration:
+
+   ```sh
+   cp deploy/.env.local.example deploy/.env.local
+   ```
+
+   Set `SUPABASE_DB_URL` to the project's session-pooler JDBC URL with `sslmode=require`, and set `SUPABASE_DB_USERNAME`. Do not include the database password in the URL.
+
+2. Create the two credential files in `deploy/secrets/`:
+
+   ```sh
+   mkdir -p deploy/secrets
+   printf '%s' '<supabase-password>' > deploy/secrets/supabase_db_password
+   printf '%s' '<gmail-app-password>' > deploy/secrets/mail_password
+   chmod 0600 deploy/secrets/supabase_db_password deploy/secrets/mail_password
+   ```
+
+   Keep these files private. `deploy/secrets/` and `deploy/.env.local` are git-ignored.
+
+3. Build and start the stack from the repository root:
+
+   ```sh
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml \
+     -f deploy/compose.local.yaml \
+     up --build -d
+   ```
+
+4. Open `http://localhost:3000` (or the configured `NGINX_HOST_PORT`). The frontend is served by Nginx and routes `/api/` requests to the backend container.
+
+5. Inspect and stop the stack:
+
+   ```sh
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml ps
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml logs -f
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.yaml -f deploy/compose.local.yaml down
+   ```
+
+Dockerized local testing uses the repository Dockerfiles and does not deploy to the VPS. For the full credential, Supabase, Dockerfile, and Ansible details, see [Containerized Deployment: Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
+
 ## CI and deployment
 
 GitHub Actions runs backend verification and Flutter analysis/tests on pushes and pull requests. CI uses Java 21, PostgreSQL 17, and Flutter 3.47.7 stable. After all required CI workflows succeed, `Container Deploy` builds and publishes commit-SHA-tagged images and uses Ansible to deploy `dev` to test and `master` to production.
