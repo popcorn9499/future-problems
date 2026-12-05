@@ -2,3 +2,4 @@
 collections:
   - name: community.docker
     version: 4.7.0
+  - name: community.general
