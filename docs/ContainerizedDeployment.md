@@ -136,7 +136,23 @@ On Ubuntu, create or edit the file with `sudo visudo -f /etc/sudoers.d/ansible-d
    Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
 4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
 
-Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the Compose stack, and checks Nginx plus the Apache HTTP-to-HTTPS redirect and HTTPS frontend/API routes before completing cutover. The standalone health-check play is tagged `Test` and runs its HTTP/HTTPS checks from the Ansible control machine, validating the redirect target, HTTPS certificate and frontend response, backend auth route, and database access via a login request with an invalid `.example` account (which should return `401` without changing data). Run only these checks from `deploy/ansible` with `ansible-playbook -i inventory.ini site.yml --limit test --tags Test --private-key ~/.ssh/deployKey --ask-vault-pass`; change `--limit test` to `production` to test production. Package installation, image-pull, stack cutover, and standalone health-check failures trigger an email to the recipients listed in `deployment_notification_recipients` in `group_vars/all.yml` (currently `logan@popicraft.net`), sent from `gobison.uofm@gmail.com` using its encrypted `mail_password` Gmail App Password. Add more email addresses to that YAML list to notify additional recipients. The Ansible control machine must be able to connect to `smtp.gmail.com:587`; install the `community.general` collection with `ansible-galaxy collection install -r requirements.yml`. The playbook and inventory stay on the Ansible control machine; only the configured stack files and runtime data are placed on the VPS.
+Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the stack, and checks Nginx plus the Apache HTTP-to-HTTPS redirect and HTTPS frontend/API routes before completing cutover. The standalone health-check play is tagged `Test` and runs from the Ansible control machine. It validates the redirect target, HTTPS certificate and frontend response, backend auth route, and database access via a login request with an invalid `.example` account (expected `401`; no data is changed).
+
+To run only the standalone checks, from `deploy/ansible`, select the environment with `--limit`. These commands run checks only; they do not deploy images or change the stack:
+
+```sh
+# Test environment
+ansible-playbook -i inventory.ini site.yml \
+  --limit test --tags Test \
+  --private-key ~/.ssh/deployKey --ask-vault-pass
+
+# Production environment
+ansible-playbook -i inventory.ini site.yml \
+  --limit production --tags Test \
+  --private-key ~/.ssh/deployKey --ask-vault-pass
+```
+
+The test and production checks target separate domains and stacks, as configured in `group_vars/test/` and `group_vars/production/`. The invalid `.example` login probe should return `401` without changing data in either environment. Package installation, image-pull, stack cutover, and standalone health-check failures trigger an email to the recipients listed in `deployment_notification_recipients` in `group_vars/all.yml` (currently `logan@popicraft.net`), sent from `gobison.uofm@gmail.com` using its encrypted `mail_password` Gmail App Password. Add more email addresses to that YAML list to notify additional recipients. The Ansible control machine must be able to connect to `smtp.gmail.com:587`; install the `community.general` collection with `ansible-galaxy collection install -r requirements.yml`. The playbook and inventory stay on the Ansible control machine; only the configured stack files and runtime data are placed on the VPS.
 
 ## GitHub Actions status
 
