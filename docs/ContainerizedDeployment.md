@@ -93,16 +93,25 @@ Keep test and production data isolated; separate Supabase projects are preferred
 
 Environment defaults are in:
 
-| Environment | Compose project | Nginx host port | Supabase JDBC URL |
-| --- | --- | ---: | --- |
-| Production | `gobison-production` | `8081` | `deploy/ansible/group_vars/production/vars.yml` |
-| Test | `gobison-test` | `8082` | `deploy/ansible/group_vars/test/vars.yml` |
+| Environment | Compose project | Stack directory on VPS | Nginx host port | Supabase JDBC URL |
+| --- | --- | --- | ---: | --- |
+| Production | `gobison-production` | `/DockerContainers/gobison/production` | `8081` | `deploy/ansible/group_vars/production/vars.yml` |
+| Test | `gobison-test` | `/DockerContainers/gobison/test` | `8082` | `deploy/ansible/group_vars/test/vars.yml` |
 
-Replace the placeholder pooler host before deployment. Review the Apache certificate paths, existing vhost names, and backend systemd service names on the VPS; Ansible intentionally requires explicit review flags before disabling legacy sites or services.
+Replace the placeholder pooler host before deployment. Check that the Apache certificate paths exist and that the managed vhost names do not conflict with existing configuration.
 
 ## Ansible and Vault setup
 
-The inventory targets `popicraft.net` as `deploybot` over SSH port `2525`. Confirm the account has narrowly scoped non-interactive sudo access and that Docker Engine plus the Docker Compose v2 plugin are already installed. Ansible does not install or replace Docker Engine.
+The inventory targets `popicraft.net` as `deploybot` over SSH port `2525`. Docker Engine and the Docker Compose v2 plugin must already be installed; Ansible does not install or replace Docker Engine.
+
+The current playbook uses `become: true` for tasks that write root-owned files, manage Apache, and control Docker. A straightforward sudoers rule that supports those Ansible tasks is:
+
+```sudoers
+# /etc/sudoers.d/ansible-deploybot
+deploybot ALL=(root) NOPASSWD: ALL
+```
+
+On Ubuntu, create or edit the file with `sudo visudo -f /etc/sudoers.d/ansible-deploybot`, then validate it with `sudo visudo -cf /etc/sudoers.d/ansible-deploybot` and inspect the effective permissions with `sudo -l -U deploybot`. `NOPASSWD: ALL` grants `deploybot` unrestricted root-level command execution through sudo; it is convenient for automation but is not least privilege. For a tighter policy, redesign the playbook to use narrowly scoped root-owned helper scripts and allow only those scripts in sudoers.
 
 1. From `deploy/ansible`, install the collection and check playbook syntax:
 
@@ -111,7 +120,7 @@ The inventory targets `popicraft.net` as `deploybot` over SSH port `2525`. Confi
    ansible-playbook -i inventory.ini site.yml --syntax-check
    ```
 
-2. Set each environment's real Supabase JDBC URL and confirm the Apache TLS paths, exact legacy site names, and exact legacy backend service names in `group_vars/`.
+2. Set each environment's real Supabase JDBC URL and confirm the Apache TLS paths in `group_vars/`.
 3. Copy the appropriate example Vault files, replace placeholders, and encrypt them. Ansible prompts for a Vault password; use the same password for both environment files and store it in a password manager:
 
    ```sh
@@ -127,7 +136,7 @@ The inventory targets `popicraft.net` as `deploybot` over SSH port `2525`. Confi
    Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
 4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
 
-Ansible writes protected host-side password files under `/opt/gobison/<environment>/secrets/`, pulls exact application images, starts the Compose stack, verifies Nginx, then updates and validates Apache. Review the playbook and server state before the first cutover; keep the old deployment available for rollback.
+Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the Compose stack, verifies Nginx, then updates and validates Apache. The playbook and inventory stay on the Ansible control machine; only the configured stack files and runtime data are placed on the VPS.
 
 ## GitHub Actions status
 
