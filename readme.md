@@ -9,10 +9,8 @@ View the application live at:
 
 [![Backend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/)
 [![Frontend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/)
-[![Container Deploy (dev)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml/badge.svg?branch=dev)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Adev)
-[![Container Deploy (master)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml/badge.svg?branch=master)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Amaster)
-
-The repository's main branch is named `master`. Container Deploy currently runs for `dev`; the `master` trigger is disabled, so its badge will not show new deployment runs until that trigger is enabled.
+[![Backend Deployment Status](https://github.com/popcorn9499/future-problems/actions/workflows/backend-deploy.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/backend-deploy.yml/)
+[![Frontend Deployment Status](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-deploy.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-deploy.yml/)
 
 ## Standards/Strategies
 

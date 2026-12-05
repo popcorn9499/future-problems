@@ -4,20 +4,19 @@ GoBison is hosted at [gobison.popicraft.net](https://gobison.popicraft.net) on a
 
 Test site hosted at [test.gobison.popicraft.net](https://test.gobison.popicraft.net) now now live
 
-## Target server environment
-
-The table describes the intended state after the container cutover; verify the current VPS configuration before applying it.
+## Server environment
 
 | Component | Version / purpose |
 | --- | --- |
 | Ubuntu | 24.04 |
-| Docker Compose | Runs the Flutter web frontend and Spring Boot backend |
-| Supabase | Hosts the PostgreSQL database; backend connects over TLS using Supabase's session pooler |
-| Apache | Retains ports 80/443, TLS certificates, and reverse proxy routing to loopback-only containers |
+| Java | 21, for the backend |
+| PostgreSQL | Application database |
+| Docker | Used to run PostgreSQL |
+| Apache | Serves the Flutter web app and proxies API requests |
 
 ## Local development
 
-Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL/PostGIS 17. On startup, Flyway creates the schema on an empty database; Hibernate validates it afterwards.
+Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL. The database schema must already exist; Hibernate validates it rather than creating it.
 
 1. Copy `backend/local.properties.example` to `backend/local.properties`. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USERNAME`, and `SUPABASE_DB_PASSWORD` for your PostgreSQL database, and set `MAIL_PASSWORD` to the Gmail SMTP app password. This file is git-ignored; do not commit credentials.
 2. Build the backend JAR:
@@ -44,114 +43,88 @@ Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL/PostGIS 17. On startup,
 
 The frontend uses `http://localhost:8080` as its default API URL. Override it with `--dart-define=API_BASE_URL=<url>` if needed.
 
-### Set up PostgreSQL/PostGIS locally with Docker
+## CI and production deployment
 
-Use a local PostgreSQL 17 container with PostGIS when you need a complete database instead of Supabase. This setup is for development and testing only.
+GitHub Actions runs backend verification and Flutter analysis/tests on pushes and pull requests. CI uses Java 21, PostgreSQL 17, and Flutter 3.47.7 stable.
 
-From the repository root, start a new database:
+The deployment workflows run after successful CI on `master` and `dev`. Configure the `DEPLOY_SSH_KEY` GitHub Actions secret with the private key for `deploybot` on `popicraft.net` (SSH port 2525). The deploy account must be able to write to both deployment directories and restart both backend systemd services.
+
+| Workflow | `master` deployment | `dev` deployment |
+| --- | --- | --- |
+| Backend | Uploads the JAR to `/home/deploybot/gobison-backend/backend.jar`; restarts `gobison-backend.service` (port 3000). | Uploads the JAR to `/home/deploybot/gobison-backend-dev/backend.jar`; restarts `gobison-backend-dev.service` (configure it to listen on port 3001). |
+| Frontend | Builds with `API_BASE_URL=https://gobison.popicraft.net`; syncs to `/var/www/gobison/`. | Builds with `API_BASE_URL=https://test.gobison.popicraft.net`; syncs to `/var/www/test.gobison/`. |
+
+Provision the dev systemd service and web-server virtual host separately: `test.gobison.popicraft.net` must serve `/var/www/test.gobison/` and proxy API requests to the dev backend on port 3001. The workflows deploy files and restart services; they do not configure the server or DNS.
+
+The backend service reads database and mail settings from `local.properties` in its working directory. Keep the production file at `/home/deploybot/gobison-backend/local.properties`; deployment replaces only the JAR. The database credentials used in CI are for its temporary test database, not production.
+
+### Backend systemd service
+
+Save the following as `/etc/systemd/system/gobison-backend.service`:
+
+```ini
+[Unit]
+Description=GoBison Spring Boot Backend Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=deploybot
+Group=deploybot
+WorkingDirectory=/home/deploybot/gobison-backend
+ExecStart=/usr/bin/java -jar /home/deploybot/gobison-backend/backend.jar --server.port=3000
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable the service:
 
 ```sh
-docker run -d --name gobison-postgres \
-  -e POSTGRES_DB=gobison \
-  -e POSTGRES_USER=gobison \
-  -e POSTGRES_PASSWORD=gobison \
-  -p 127.0.0.1:5433:5432 \
-  -v gobison-postgis-data:/var/lib/postgresql/data \
-  postgis/postgis:17-3.5
+sudo systemctl daemon-reload
+sudo systemctl enable --now gobison-backend
 ```
 
-Start the backend against this empty database. Flyway enables PostGIS and creates the users, ride, agreement, chat, and review tables on first startup.
+Allow `deploybot` to run `sudo systemctl restart gobison-backend` without a password so the deployment workflow can restart the service.
 
-Configure `backend/local.properties` for the local database:
+### Apache HTTPS virtual host
 
-```properties
-SUPABASE_DB_URL=jdbc:postgresql://127.0.0.1:5433/gobison
-SUPABASE_DB_USERNAME=gobison
-SUPABASE_DB_PASSWORD=gobison
-MAIL_PASSWORD=<gmail-app-password>
+Save this as `/etc/apache2/sites-available/gobison.conf`. It serves the Flutter build from `/var/www/gobison` and proxies `/api/` requests to the backend on port 3000:
+
+```apache
+<IfModule mod_ssl.c>
+  <VirtualHost *:443>
+    ServerName gobison.popicraft.net
+
+    SSLCertificateFile /etc/letsencrypt/live/popicraft.net-0001/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/popicraft.net-0001/privkey.pem
+    Include /etc/letsencrypt/options-ssl-apache.conf
+
+    DocumentRoot /var/www/gobison
+    ProxyPreserveHost On
+
+    ProxyPass /api/ http://localhost:3000/api/
+    ProxyPassReverse /api/ http://localhost:3000/api/
+
+    RequestHeader set X-Forwarded-Host "gobison.popicraft.net"
+  </VirtualHost>
+</IfModule>
 ```
 
-The backend expects `ddl-auto=validate`; use a new Flyway migration for schema changes rather than changing the schema by hand. Verify the database and PostGIS extension:
+Enable the required modules and site, then check and reload Apache:
 
 ```sh
-docker exec gobison-postgres psql -U gobison -d gobison \
-  -c "SELECT postgis_full_version();"
-docker exec gobison-postgres psql -U gobison -d gobison \
-  -c "\dt"
+sudo a2enmod ssl proxy proxy_http headers
+sudo a2ensite gobison.conf
+sudo apache2ctl configtest
+sudo systemctl reload apache2
 ```
 
-The container is isolated on `127.0.0.1:5433` and is not used by the Dockerized frontend/backend Compose stack unless its environment variables point to `jdbc:postgresql://host.docker.internal:5433/gobison` (or a Docker-network database service).
-
-To stop and restart the database without deleting data:
-
-```sh
-docker stop gobison-postgres
-docker start gobison-postgres
-```
-
-For an existing, non-empty database, Flyway's `baseline-on-migrate` setting records the current schema as the initial baseline instead of running the initial schema migration. Confirm the schema is already current before starting the application against it. Back up important data first.
-
-To delete the local database container and its data:
-
-```sh
-docker rm -f gobison-postgres
-docker volume rm gobison-postgis-data
-```
-
-Application schema is managed by Flyway migrations in `backend/src/main/resources/db/migration/`. The older SQL files in `backend/db/migrations/` are historical manual migrations and are not run by Flyway.
-
-## Dockerized local testing
-
-Use Docker Compose to test the frontend and backend together in containers. Use a non-production Supabase project with the GoBison schema already prepared.
-
-1. Copy the local Compose configuration:
-
-   ```sh
-   cp deploy/.env.local.example deploy/.env.local
-   ```
-
-   Set `SUPABASE_DB_URL` to the project's session-pooler JDBC URL with `sslmode=require`, and set `SUPABASE_DB_USERNAME`. Do not include the database password in the URL.
-
-2. Create the two credential files in `deploy/secrets/`:
-
-   ```sh
-   mkdir -p deploy/secrets
-   printf '%s' '<supabase-password>' > deploy/secrets/supabase_db_password
-   printf '%s' '<gmail-app-password>' > deploy/secrets/mail_password
-   chmod 0600 deploy/secrets/supabase_db_password deploy/secrets/mail_password
-   ```
-
-   Keep these files private. `deploy/secrets/` and `deploy/.env.local` are git-ignored.
-
-3. Build and start the stack from the repository root:
-
-   ```sh
-   docker compose --env-file deploy/.env.local \
-     -f deploy/compose.yaml \
-     -f deploy/compose.local.yaml \
-     up --build -d
-   ```
-
-4. Open `http://localhost:3000` (or the configured `NGINX_HOST_PORT`). The frontend is served by Nginx and routes `/api/` requests to the backend container.
-
-5. Inspect and stop the stack:
-
-   ```sh
-   docker compose --env-file deploy/.env.local \
-     -f deploy/compose.yaml -f deploy/compose.local.yaml ps
-   docker compose --env-file deploy/.env.local \
-     -f deploy/compose.yaml -f deploy/compose.local.yaml logs -f
-   docker compose --env-file deploy/.env.local \
-     -f deploy/compose.yaml -f deploy/compose.local.yaml down
-   ```
-
-Dockerized local testing uses the repository Dockerfiles and does not deploy to the VPS. For the full credential, Supabase, Dockerfile, and Ansible details, see [Containerized Deployment: Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
-
-## CI and deployment
-
-GitHub Actions runs backend verification and Flutter analysis/tests on pushes and pull requests. CI uses Java 21, PostgreSQL 17, and Flutter 3.47.7 stable. After all required CI workflows succeed, `Container Deploy` builds and publishes commit-SHA-tagged images and uses Ansible to deploy `dev` to test and `master` to production.
-
-The old JAR upload/systemd and static-file rsync deployment steps have been replaced by Docker Compose and Ansible. Apache remains installed on the VPS and retains ports 80/443, certificates, and `ProxyPass` routing. See [Containerized Deployment](ContainerizedDeployment.md) for the Dockerfiles, Compose configuration, Ansible inventory/playbooks, GitHub secrets, Supabase setup, database migration guidance, and first-deployment checklist.
+Confirm the certificate files exist and Apache can read them. Apache must serve the deployed Flutter files, and the production frontend API URL should remain `https://gobison.popicraft.net`.
 
 ## Run CI checks locally
 
@@ -160,6 +133,7 @@ The old JAR upload/systemd and static-file rsync deployment steps have been repl
 (cd frontend && flutter pub get && flutter analyze --no-fatal-infos && flutter test --coverage)
 ```
 
-## Deployment design
+## Design choices
 
-Docker Compose makes the frontend and backend runtime reproducible. Supabase hosts PostgreSQL outside the VPS. Apache remains the public edge proxy so the existing port 80/443 ownership, TLS certificates, and HTTPS behavior can be retained.
+We decided against running the backend and frontend in a docker container as it felt like extra overhead for the backend which is just running a java file.
+As well for frontend we just need a server to serve files over http and a ssl certificate which was already preconfigured to some extent.

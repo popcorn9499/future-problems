@@ -1,7 +1,0 @@
----
-# Copy to group_vars/production/vault.yml, replace every value, then encrypt it.
-supabase_db_username: REPLACE_WITH_SUPABASE_DATABASE_USERNAME
-supabase_db_password: REPLACE_WITH_SUPABASE_DATABASE_PASSWORD
-mail_password: REPLACE_WITH_SMTP_APP_PASSWORD
-ghcr_username: REPLACE_WITH_GITHUB_USERNAME
-ghcr_read_token: REPLACE_WITH_READ_PACKAGES_TOKEN

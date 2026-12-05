@@ -1,5 +1,0 @@
-# Encrypt these files with Ansible Vault, then force-add the encrypted versions.
-deploy/ansible/group_vars/production/vault.yml
-deploy/ansible/group_vars/test/vault.yml
-deploy/.env.local
-deploy/secrets/
