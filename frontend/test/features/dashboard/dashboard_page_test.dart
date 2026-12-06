@@ -990,7 +990,7 @@ void main() {
 
       for (final label in [
         'All',
-        'Agreements',
+        'Arrangements',
         'Seeking riders',
         'Seeking a driver',
       ]) {
@@ -1003,7 +1003,7 @@ void main() {
       await _pumpWith(tester, _mixedAgreements());
 
       expect(_isKindSelected(tester, 'All'), isTrue);
-      expect(_isKindSelected(tester, 'Agreements'), isFalse);
+      expect(_isKindSelected(tester, 'Arrangements'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsOneWidget);
       expect(find.text('Steinbach'), findsOneWidget);
@@ -1013,9 +1013,9 @@ void main() {
         (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
 
-      expect(_isKindSelected(tester, 'Agreements'), isTrue);
+      expect(_isKindSelected(tester, 'Arrangements'), isTrue);
       expect(_isKindSelected(tester, 'All'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsNothing);
@@ -1049,7 +1049,7 @@ void main() {
     testWidgets('tapping All again shows every ticket', (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
       await _tapKind(tester, 'All');
 
       expect(_isKindSelected(tester, 'All'), isTrue);
