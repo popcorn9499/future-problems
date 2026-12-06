@@ -2,9 +2,11 @@
 
 ## Sprint Summary
 
-This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in. Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration.
+This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in. 
 
-## Completed Work
+Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. GoBison now allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
+
+## Completed work in sprint 3
 
 ### New features
 - request to join other user's postings and approve/decline incoming join requests on your postings
@@ -18,7 +20,7 @@ This sprint, our team focused on making GoBison a safer and more user-friendly e
 - improved map UI making it more user-friendly
 - stopped map page from displaying closed postings
 - dashboard now refreshes data appropriately
-- refactored large dashboard frontend page file
+- refactored large dashboard and map frontend page files
 - added unread messages counter to the app sidebar and ordered chats from most to least recent
 - when a user deletes their account, their active postings no longer show on the map
 - added a map location picker to ride offer/request creation forms
@@ -42,7 +44,7 @@ We run the full regression suite on every push and pull request. Changes to
 shared features such as login can affect several workflows, and the full
 suite is practical to run. On commit `0034e15`, the longest workflow took just over 4 minutes.
 
-- Backend CI runs Maven tests for the API, services, and database layer.
+- Backend CI runs Maven tests for the API, services, and database layer, plus PMD static analysis.
   For example, the logout test checks that the old session receives HTTP 401
   when it tries to access the account again.
 - Flutter CI runs static analysis, unit tests, and widget tests, including
@@ -107,31 +109,44 @@ TODO: link to docker documentation
 
 [See our live deployment here.](https://gobison.popicraft.net/)
 
+### Test accounts
+
+**Test account 1:**
+- username: test1
+- password: Test123!
+
+**Test account2:**
+- username: test2
+- password: Test123!
+
 [Deployment documentation and CD configuration can be seen here.](../../Deployment.md)
 
 [See our CI documentation and configuration here.](.../../Ci.md)
 
 ## Final documentation
 
-TODO: link to architecture diagram
+| Document | Link |
+| -------- | -------- |
+| README  | [Current README](.../.../../README.md)    |
+| Architecture diagram  | TODO: link to architecture diagram    |
+| API documentation  | [Postman API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account) |
+| Local developer setup  | [Flutter frontend documentation](.../../Frontend.md) , [Backend documentation](.../../Backend.md) | 
+| Testing documentation  | [Testing.md](../../Testing.md) |
+| Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](Deployment.md) |
 
-[See our current README for a project overview and other important information.](.../.../../README.md)
 
-[Our API is documented in Postman, and can be viewed here](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account)
 
-For a more detailed look at our project and local developer setup instructions, see the following documentation:
-
-[Flutter frontend documentation](.../../Frontend.md)
-
-[Backend documentation](.../../Backend.md)
 
 ## Feedback & reflection
 
+### Feedback addressed since sprint 2
 The most important piece of feedback we got during our sprint 2 demo, was to prioritize user safety in the next sprint. We agreed with this feedback, and focused on making GoBison safer for users. We added the ability to review people you carpool with, and this review is then on their public profile for other users to see. Users have an overall rating (out of 5 stars) and individual written reviews on their profiles. This means users can now make more informed decisions when choosing who to carpool with. We also added the ability to report users. A user can report anyone they chat with directly from the messages, and they can also report people that they carpool with. The report can then be reviewed by our group.
 
 We also received lots of useful feedback during cross-team testing, and we tried to address as much of it as possible. Their feedback told us many ways to make our app more user friendly, and influenced us to make this a focus for the final sprint. Our reviewers suggested that we let users know how to contact an administrator if they want to reactivate a deleted account, pointed out that when the session expired we did not have an appropriate error message for users, and brought up an issue with our edit profile functionality where updated details were not being saved properly. We addressed all these issues, and believe these fixes improved our app significantly.
 
-TODO: final reflection
+### Final reflection
+
+The technical practice that had the largest positive impact on our project quality was our pull request review process. We required at least two team members to review every pull request before it could be merged, which helped catch potential bugs, identify design issues, and ensure that changes were understandable to other developers. Having a second reviewer helped the team catch issues the author and first reviewer may have missed. We also established a standardized pull request template requiring contributors to explain the purpose of their changes, list what was modified, provide testing instructions, assess risks, and outline a rollback plan. The checklist also encouraged practices such as updating tests and documentation, checking CI/CD results, and addressing reviewer feedback. This process improved code quality by making changes more transparent and and ensuring that multiple team members understood and evaluated changes before they became part of the shared codebase.
 
 ## Known limitations & remaining work
 
