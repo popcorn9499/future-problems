@@ -2,7 +2,7 @@
 
 GoBison is hosted at [gobison.popicraft.net](https://gobison.popicraft.net) on a Hetzner VPS.
 
-Test site hosted at [test.gobison.popicraft.net](https://test.gobison.popicraft.net) now now live
+Test site hosted at [test.gobison.popicraft.net](https://test.gobison.popicraft.net)
 
 ## Target server environment
 
@@ -15,7 +15,7 @@ The table describes the intended state after the container cutover; verify the c
 | Supabase | Hosts the PostgreSQL database; backend connects over TLS using Supabase's session pooler |
 | Apache | Retains ports 80/443, TLS certificates, and reverse proxy routing to loopback-only containers |
 
-## Local development
+## Local Development
 
 Install Java 21, Flutter 3.47.7 (stable), and PostgreSQL/PostGIS 17. On startup, Flyway creates the schema on an empty database; Hibernate validates it afterwards.
 
