@@ -1,146 +1,553 @@
 # Backend Documentation
 
-## Installation Instructions
+## Installation
 
-Requirements
+### Requirements
 
 - Java 21+
-- Postgres
+- PostgreSQL with Postgis extension
+- Maven Wrapper (included in `backend/mvnw`)
+- Flyway for database schema migrations
+- A Gmail account with an app password for SMTP, or an SMTP-compatible test configuration
 
-Setup
+### Local setup
 
-- Setup local.properties use [local.properties.example](../backend/local.properties.example) as a template
-- run 'java -jar backend.jar'
+For a quick local testing setup, follow
+[Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
 
-### Local.properties Configuration
+1. Create `backend/local.properties` from `backend/local.properties.example`.
+2. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USERNAME`, `SUPABASE_DB_PASSWORD`, and `MAIL_PASSWORD`.
+3. Start the backend:
 
-`SUPABASE_DB_URL` should be the url to the postgres database.
-`SUPABASE_DB_USERNAME` should be the postgres user that can access the database.
-`SUPABASE_DB_PASSWORD` should be the postgres password.
-`MAIL_PASSWORD` should be the password for the mail account
+   ```bash
+   cd backend
+   ./mvnw spring-boot:run
+   ```
 
-## Testing
+The backend listens on port `8080` by default. Configure Flyway migrations, JPA, SMTP, sessions, and CORS in `backend/src/main/resources/application.properties`.
 
-run tests via `./mvnw clean test` or `.\mvnw clean test` depending on if you run the superior Linux or Windows(cough cough more like Windblows)
+### Local properties
 
-## Postmap
+| Property | Purpose |
+| --- | --- |
+| `SUPABASE_DB_URL` | PostgreSQL JDBC URL |
+| `SUPABASE_DB_USERNAME` | PostgreSQL user |
+| `SUPABASE_DB_PASSWORD` | PostgreSQL password |
+| `MAIL_PASSWORD` | SMTP account/app password |
 
-Has the draft of our api docs [https://moreaboutrebekah-4859954.docs.buildwithfern.com/gobison-api](https://moreaboutrebekah-4859954.docs.buildwithfern.com/gobison-api)
+The database configuration is validated by Flyway and Hibernate. JPA uses `ddl-auto=validate`; database schema changes belong in Flyway migrations under `backend/src/main/resources/db/migration/`, where each versioned migration is named `V<version>__<description>.sql`.
 
-## Core Features
+### Changing the database schema
 
-### User
+1. Choose the next unused migration version and create a SQL file in `backend/src/main/resources/db/migration/`. For example, use `V3__add_profile_badges.sql` after `V2__create_ride_join_requests.sql`.
+2. Put only PostgreSQL forward-migration SQL in the file. Update or add tables, columns, indexes, constraints, and other schema objects as needed. Do not edit a migration that has already been applied.
+3. Update the corresponding JPA entities and keep `spring.jpa.hibernate.ddl-auto=validate` in `application.properties`. Hibernate validates the entities against the migrated schema when the application starts.
+4. Start the backend with the configured database credentials. Flyway applies pending migrations automatically before JPA validation.
 
-Handles user account and profile information, including:
+Example migration:
 
-- Email address
-- First and last name
-- Verified status
-- Password hashing
+```sql
+ALTER TABLE users
+    ADD COLUMN profile_badge varchar(50);
 
-#### Profile endpoints
+CREATE INDEX idx_users_profile_badge
+    ON users(profile_badge);
+```
 
-Both profile endpoints require an authenticated user. The profile is selected from the current user's session; no user ID is passed in the URL or request body.
+Test each migration against a PostgreSQL/PostGIS database with the JPA entities. For an existing database, verify the migration and resulting application startup in a test environment before production; `baseline-on-migrate=true` allows Flyway to baseline a non-empty database that has no migration history, so existing schema state must still be checked before relying on a new migration.
 
-| Method | Path | Request | Successful response |
-| --- | --- | --- | --- |
-| GET | `/api/v1/users/me/profile` | — | `200 OK` with the current user's profile |
-| PATCH | `/api/v1/users/me/profile` | JSON body with one or more profile fields | `200 OK` with the updated profile |
+## Authentication and sessions
 
-**GET profile** returns `userId`, `firstName`, `lastName`, `age`, `dateOfBirth`, `gender`, `description`, and `avatarColor`. `age` is calculated from `dateOfBirth` when one is set; otherwise, it may contain a legacy age value.
+The API uses an HTTP-only `JSESSIONID` cookie, not bearer tokens. Sessions last 24 hours and use cookie tracking. CSRF is disabled in the current implementation.
 
-**PATCH profile** updates only the fields supplied in the JSON body. Supported fields are `firstName`, `lastName`, `dateOfBirth`, `age` (legacy), `pronouns`, `description`, and `avatarColor`. `dateOfBirth` uses `YYYY-MM-DD`; send `null` to clear it. For example:
+The frontend sends credentials with same-origin or configured cross-origin cookie support. Local browser origins allowed by default are `http://localhost:3000` and `http://127.0.0.1:3000`. Production origins are configured in `gobison.auth.allowed-origins`.
+
+All authenticated endpoints require the session principal to resolve to a non-deleted user unless the endpoint documentation says otherwise.
+
+### Common HTTP status values
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid JSON or request values |
+| `401` | No valid session or the referenced authenticated user does not exist |
+| `403` | Authenticated but not permitted to perform the operation |
+| `404` | Requested resource or participant does not exist |
+| `409` | State conflict, such as a duplicate resource or posting already changed |
+| `422` | Valid request syntax, but an invalid address or incorrect verification code |
+| `500` | Server or persistence failure |
+| `503` | Temporary geocoding service failure |
+
+## API overview
+
+Base path: `/api/v1`
+
+Request and response bodies are JSON unless stated otherwise. UUID fields use UUID string values. ISO timestamps are serialized as ISO 8601 UTC values. Times use 24-hour `HH:mm` strings. Days use Java `DayOfWeek` names: `MONDAY` through `SUNDAY`.
+
+## Authentication endpoints
+
+| Method | Path | Authentication | Request | Successful response |
+| --- | --- | --- | --- | --- |
+| POST | `/api/v1/auth/register` | Public | `RegisterAccountRequest` | `201` with `RegisterAccountResponse` |
+| POST | `/api/v1/auth/login` | Public | `{ "email": "...", "password": "..." }` | `200` with current user |
+| POST | `/api/v1/auth/verify-email` | Session | `{ "code": "123456" }` | `200` with `{ "universityVerified": true }` |
+| GET | `/api/v1/auth/me` | Session | None | `200` with current user |
+| POST | `/api/v1/auth/logout` | Session | None | `204`; session invalidated |
+
+### Register account
 
 ```json
 {
   "firstName": "Logan",
-  "dateOfBirth": "2001-05-12",
+  "lastName": "Smith",
+  "email": "logan@example.edu",
+  "password": "password"
+}
+```
+
+`firstName` and `email` are required and non-blank; `email` must be valid. `lastName` may be empty in the model's current validation. The password is non-blank and is stored using BCrypt. Response:
+
+```json
+{
+  "id": "logan@example.edu",
+  "firstName": "Logan",
+  "lastName": "Smith",
+  "email": "logan@example.edu",
+  "createdAt": "2026-12-05T22:45:20Z"
+}
+```
+
+Registration also creates a session and sends a six-digit verification email. `409` is returned for an email that is already registered or an already deleted account.
+
+### Login
+
+The email is trimmed and lowercased before lookup. Login establishes a session and returns:
+
+```json
+{
+  "user": {
+    "userId": "logan@example.edu",
+    "firstName": "Logan",
+    "lastName": "Smith",
+    "email": "logan@example.edu",
+    "verified": true,
+    "isDeleted": false
+  }
+}
+```
+
+An unverified user receives a new verification code while logging in. `401` indicates unknown credentials or a password mismatch. `403` with `ACCOUNT_DELETED` is returned for a deleted account.
+
+### Email verification
+
+The code must contain exactly six digits. `400` means malformed, `422` means incorrect, `409` means already verified, and `401` means no authenticated session.
+
+## User endpoints
+
+| Method | Path | Request | Successful response |
+| --- | --- | --- | --- |
+| GET | `/api/v1/users/me/profile` | None | Current user's profile |
+| PATCH | `/api/v1/users/me/profile` | One or more profile fields | Updated current user's profile |
+| GET | `/api/v1/users/{userId}/profile` | `userId` is the user's email | Public profile |
+| DELETE | `/api/v1/users/me` | None | `204`; account and session deleted |
+| GET | `/api/v1/users/{userId}/reviews` | User email path parameter | Review summary |
+| POST | `/api/v1/users/{userId}/reviews` | `{ "rating": 5, "comment": "..." }` | Updated review summary |
+
+### Profile fields
+
+Profile responses contain:
+
+```json
+{
+  "email": "logan@example.edu",
+  "firstName": "Logan",
+  "lastName": "Smith",
+  "age": 25,
+  "gender": "she/her",
+  "description": "Bison rider",
+  "avatarColor": "#8F00FF",
+  "dateOfBirth": "2001-05-12"
+}
+```
+
+The public profile omits `dateOfBirth`. The backend currently stores pronouns in `pronouns` but serializes the value as `gender`.
+For Logan Smith's example profile, the pronouns are `she/her`.
+
+`PATCH` updates only supplied fields:
+
+- `firstName`, `lastName`, `pronouns`, `description`, and `avatarColor` must not be blank when supplied.
+- `dateOfBirth` uses `YYYY-MM-DD`; send `null` to clear it.
+- The date of birth must describe a person at least 15 years old.
+- `age` is legacy data. It may be supplied as an integer, but explicitly sending `null` is invalid.
+- Omitted fields remain unchanged.
+
+Example:
+
+```json
+{
+  "firstName": "Logan",
+  "dateOfBirth": "2000-01-12",
   "pronouns": "she/her",
   "avatarColor": "#8F00FF"
 }
 ```
 
-The response contains the same profile fields as GET. The API currently returns the stored `pronouns` value under the response field name `gender`. Date of birth is returned only by the authenticated user's own profile endpoint; clients should display the calculated age rather than the full date.
+Age is recalculated from date of birth when available. `400` indicates a blank string, underage date, or explicit null legacy age. `401` indicates an invalid current session. Public profile lookup is `404` for unknown or deleted users.
 
-Omitted fields remain unchanged. Supplied string fields must not be blank. `dateOfBirth` must indicate an age of at least 15 years. The legacy `age` field cannot be explicitly set to `null`.
+### Account deletion
 
-| Status | Meaning |
-| --- | --- |
-| `400 Bad Request` | A supplied string field is blank, the date of birth indicates an age under 15, or legacy `age` is explicitly `null` |
-| `401 Unauthorized` | Authentication is missing or the authenticated user cannot be found |
+`DELETE /api/v1/users/me` invalidates the server session, clears the security context, expires `JSESSIONID`, and returns `204`.
 
-### Auth
+### User reviews
 
-Handles email verification as well as registering the user
+Rating must be 1 through 5; comment may contain at most 1000 characters and may be omitted. Response fields:
 
-Passwords are hashed using Spring Security's password encoder.
+```json
+{
+  "averageRating": 4.5,
+  "reviewCount": 2,
+  "canReview": true,
+  "hasReviewed": false,
+  "currentUserRating": null,
+  "currentUserComment": null,
+  "reviews": []
+}
+```
 
-## Live Chat
+`reviews` is an anonymized list and includes no reviewer identity.
 
-The Live Chat API supports creating conversations, listing a user's conversations, retrieving and sending messages, and marking incoming messages as read. All endpoints require an authenticated user. User email addresses are used as participant IDs.
+## Ride endpoints
+
+Ride creation and management require a verified user.
+
+### Shared ride request fields
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `rideType` | enum | `arriving`, `departing`, or `roundTrip` |
+| `city` | string | Required, maximum 255 characters |
+| `streetAddress` | string | Optional text label; maximum 255 characters |
+| `location` | object | Optional `{ "latitude": number, "longitude": number }` |
+| `arrivalTime` | string | `HH:mm`; required for arriving and round-trip rides |
+| `departureTime` | string | `HH:mm`; required for departing and round-trip rides |
+| `departureTime` | string | For round trips, must be later than `arrivalTime` |
+| `daysOfWeek` | array | Non-empty list of weekdays |
+| `description` | string | Optional; blank values are cleared |
+
+Creation allows Monday through Sunday. Provide either `streetAddress` or `location`; otherwise validation fails. If location is omitted and address text is present, the backend geocodes the address.
+
+For listing responses, pickup locations are generalized to a 500-meter privacy area. Detail and update responses return the exact saved location.
+
+### Create and list ride requests
+
+| Method | Path | Query parameters | Successful response |
+| --- | --- | --- | --- |
+| POST | `/api/v1/rides/requests` | None | `201` with created request/legs |
+| GET | `/api/v1/rides/requests` | `city`, `daysOfWeek`, `rideType`, `departureTime`, `arrivalTime` | `200` with `{ "requests": [...] }` |
+
+Create example:
+
+```json
+{
+  "rideType": "roundTrip",
+  "city": "Winnipeg",
+  "streetAddress": "123 Campus Road",
+  "arrivalTime": "09:00",
+  "departureTime": "17:00",
+  "daysOfWeek": ["MONDAY", "WEDNESDAY", "FRIDAY"],
+  "description": "Library stop",
+  "location": {
+    "latitude": 49.808,
+    "longitude": -97.137
+  }
+}
+```
+
+Round-trip creation creates two linked legs. The response uses `rideType: "roundTrip"`, shared `roundTripId`, `arrivalId`, and `departureId`, instead of a single `requestId`.
+
+### Create and list ride offers
+
+| Method | Path | Query parameters | Successful response |
+| --- | --- | --- | --- |
+| POST | `/api/v1/rides/offers` | None | `201` with created offer/legs |
+| GET | `/api/v1/rides/offers` | `city`, `daysOfWeek`, `rideType`, `departureTime`, `arrivalTime` | `200` with `{ "offers": [...] }` |
+
+Offer creation uses the same ride fields plus:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `passengerNum` | integer | Required; 1 through 9 |
+| `askingForDrivers` | boolean | Optional; defaults to false |
+
+Example:
+
+```json
+{
+  "rideType": "departing",
+  "city": "Winnipeg",
+  "streetAddress": "123 Campus Road",
+  "departureTime": "17:00",
+  "daysOfWeek": ["MONDAY", "WEDNESDAY"],
+  "passengerNum": 3,
+  "askingForDrivers": false,
+  "description": "Room for bags"
+}
+```
+
+### Ride list filters
+
+The optional filters are:
+
+- `city`
+- `daysOfWeek`
+- `rideType`
+- `departureTime`
+- `arrivalTime`
+
+Each list response includes one entry per one-way leg or round trip. Listing entries contain:
+
+```json
+{
+  "rideType": "roundTrip",
+  "departureTime": "17:00",
+  "roundTripId": "uuid",
+  "requestId": null,
+  "arrivalId": "uuid",
+  "departureId": "uuid",
+  "userId": "owner@example.edu",
+  "city": "Winnipeg",
+  "arrivalTime": "09:00",
+  "daysOfWeek": ["MONDAY", "WEDNESDAY", "FRIDAY"],
+  "description": "Library stop",
+  "status": "OPEN",
+  "location": {
+    "longitude": -97.14,
+    "latitude": 49.81
+  },
+  "poster": {
+    "userId": "owner@example.edu",
+    "firstName": "Arthur",
+    "lastName": "Dent",
+    "avatarColor": "#..."
+  },
+  "joinRequestStatus": null
+}
+```
+
+Offer listings additionally contain `passengerNum` and `askingForDrivers`; `streetAddress` is omitted from listing privacy responses.
+
+### Manage one leg or round trip
+
+Use the UUID of a single leg for `{id}`.
 
 | Method | Path | Request | Successful response |
 | --- | --- | --- | --- |
-| POST | `/api/v1/conversation` | JSON body: `{"participantId":"user@example.com"}` | `201 Created` with `conversationId`, `participants`, and `createdAt` |
-| GET | `/api/v1/conversations` | — | `200 OK` with a `conversations` array |
-| GET | `/api/v1/conversations/{conversationId}/messages` | Optional query parameters: `limit` (default `50`) and `before` (message ID cursor) | `200 OK` with `conversationId`, `messages`, and `pagination` |
-| POST | `/api/v1/conversations/{conversationId}/messages` | JSON body: `{"content":"Hello"}` | `201 Created` with the created message |
-| PATCH | `/api/v1/conversations/{conversationId}/read` | — | `200 OK` with `conversationId`, `markedAsRead`, `messageIds`, and `readAt` |
+| GET | `/api/v1/rides/requests/{id}` | None | Request detail |
+| PATCH | `/api/v1/rides/requests/{id}` | Full one-way request edit | Updated request detail |
+| PATCH | `/api/v1/rides/requests/{id}/round-trip` | Full round-trip request edit | Arrival and departure leg details |
+| DELETE | `/api/v1/rides/requests/{id}` | Optional `confirmParticipants=true` | `204` |
+| GET | `/api/v1/rides/offers/{id}` | None | Offer detail |
+| PATCH | `/api/v1/rides/offers/{id}` | Full offer edit | Updated offer/round trip |
+| DELETE | `/api/v1/rides/offers/{id}` | Optional `confirmParticipants=true` | `204` |
 
-### Request and response details
+PATCH rides send the full edit form, not a partial patch:
 
-- **Create a conversation** (`POST /api/v1/conversation`): `participantId` must be a non-empty email address. The response includes the conversation ID, participant email addresses, and creation timestamp.
-- **List conversations** (`GET /api/v1/conversations`): each item in `conversations` includes `conversationId`, `participant` (`userId`, `firstName`, `lastName`, `avatarColor`), `lastMessage`, `lastMessageAt`, and `unreadCount`.
-- **Get messages** (`GET /api/v1/conversations/{conversationId}/messages`): `limit` must be at least `1`. The optional `before` cursor is a message ID; when provided, the response contains messages older than that message. Each message includes `messageId`, `senderId`, `content`, `sentAt`, and `readAt`. Pagination contains the requested `limit`, `hasMore`, and `nextCursor`; use `nextCursor` as the `before` value to request an older page.
-- **Send a message** (`POST /api/v1/conversations/{conversationId}/messages`): `content` must not be blank. The response includes `messageId`, `conversationId`, `senderId`, `content`, `sentAt`, and `readAt`.
-- **Mark messages as read** (`PATCH /api/v1/conversations/{conversationId}/read`): the conversation ID in the path identifies which conversation to update. The authenticated user determines whose incoming unread messages are marked. The response includes the number and IDs of messages updated, along with `readAt`.
+```json
+{
+  "city": "Winnipeg",
+  "streetAddress": "123 Campus Road",
+  "arrivalTime": "09:00",
+  "departureTime": "17:00",
+  "daysOfWeek": ["MONDAY", "WEDNESDAY", "FRIDAY"],
+  "description": null,
+  "passengerNum": 3,
+  "askingForDrivers": true,
+  "location": null
+}
+```
 
-Timestamps are serialized as ISO 8601 UTC timestamps (for example, `2026-11-10T14:30:00Z`). The serialized value may include fractional seconds.
+`passengerNum` and `askingForDrivers` are offer-only fields. `null` can clear `description`. A round-trip edit requires both arrival and departure times; departure must be later than arrival. Each leg keeps at least one weekday.
 
-All request bodies use JSON. The `conversationId` in message and read routes is a path parameter, not a request-body field.
+`409` is returned when the ride is cancelled or already changed, or another participant exists. DELETE with existing participants initially returns:
 
-### Error responses
+```json
+{
+  "code": "CONFIRMATION_REQUIRED"
+}
+```
 
-| Status | Meaning |
-| --- | --- |
-| `400 Bad Request` | Invalid participant email, blank message content, or a message limit below `1` |
-| `401 Unauthorized` | Authentication is missing or the authenticated user cannot be found |
-| `403 Forbidden` | The authenticated user is not a participant in the conversation |
-| `404 Not Found` | The conversation, message cursor, or requested participant does not exist |
-| `409 Conflict` | A conversation already exists between the participants |
-| `500 Internal Server Error` | A persistence or transaction failure occurred |
+Repeat with `?confirmParticipants=true` to cancel all legs and preserve ride/membership records. Ride status is set to `CANCELLED`.
 
-Mapped application errors return an empty response body.
+Other ride errors:
 
-### Ride management
+- `422` with `{"code":"INVALID_ADDRESS", "message":"..."}` for an invalid address.
+- `503` with `{"code":"GEOCODING_UNAVAILABLE", "message":"..."}` for temporary geocoding failure.
+- `500` with `{"message":"Unable to create ride"}` for persistence failure during creation.
+- `403` for an unverified or non-owner user where applicable.
 
-The dashboard uses the following endpoints under `/api/v1/rides`.
-Send the session cookie of the verified user who posted the ride.
-Use the UUID of a single leg for `{id}`, including for round trips.
+## Join request endpoints
+
+| Method | Path | Request | Successful response |
+| --- | --- | --- | --- |
+| POST | `/api/v1/rides/offers/{offerId}/join-offers` | None | `201` join request |
+| POST | `/api/v1/rides/requests/{requestId}/join-requests` | None | `201` join request |
+| GET | `/api/v1/rides/join-requests/pending` | None | Pending requests for owned postings |
+| POST | `/api/v1/rides/join-requests/{joinId}/accept` | None | Accepted join request |
+| POST | `/api/v1/rides/join-requests/{joinId}/reject` | None | Rejected join request |
+| DELETE | `/api/v1/rides/offers/{offerId}/join-offers` | None | `204`; applicant cancels |
+| DELETE | `/api/v1/rides/requests/{requestId}/join-requests` | None | `204`; applicant cancels |
+
+Join response:
+
+```json
+{
+  "joinId": 12,
+  "offerId": "uuid",
+  "requestId": null,
+  "userEmail": "applicant@example.edu",
+  "firstName": "Ari",
+  "lastName": "User",
+  "role": "PASSENGER",
+  "status": "PENDING",
+  "createdAt": "2026-12-05T22:45:20Z"
+}
+```
+
+Possible join error codes include `POSTING_NOT_FOUND`, `JOIN_REQUEST_NOT_FOUND`, `OWN_POSTING`, `NOT_POSTING_OWNER`, `ALREADY_JOINED`, `ALREADY_REQUESTED`, `POSTING_CLOSED`, `POSTING_FULL`, and `JOIN_REQUEST_NOT_PENDING`.
+
+## Dashboard endpoints
 
 | Method | Path | Successful response |
 | --- | --- | --- |
-| GET | `/requests/{id}` | Details of the selected request leg |
-| GET | `/offers/{id}` | Details of the selected offer leg, including seats and driver preference |
-| PATCH | `/requests/{id}` | Updated one-way request |
-| PATCH | `/requests/{id}/round-trip` | Array containing the updated arrival and departure legs |
-| PATCH | `/offers/{id}` | Updated offer. A round trip includes `arrivalId` and `departureId` |
-| DELETE | `/requests/{id}` or `/offers/{id}` | `204 No Content` |
+| GET | `/api/v1/dashboard/agreements` | Agreements containing the current user |
+| DELETE | `/api/v1/dashboard/agreements/{agreementId}/membership` | `204`; leave the agreement |
 
-For PATCH, send the full edit form as JSON. Include `city`, `streetAddress`,
-a nonempty `daysOfWeek` list (for example, `["MONDAY"]`), and the times in
-`HH:mm` format. A one-way ride takes its direction's time. A round trip takes
-both `arrivalTime` and `departureTime`, with departure later than arrival.
-The optional `description` can be cleared. Offers also require an integer
-`passengerNum` from 1 to 9 and a boolean `askingForDrivers`.
-New schedules use Monday through Friday. An edit can keep or remove weekend
-days already saved on a leg. Each leg needs at least one day.
+Dashboard agreement fields include:
 
-Cancelled rides and rides with another participant return `409` on edit.
-An invalid address returns `422 INVALID_ADDRESS`. A temporary geocoding
-failure returns `503 GEOCODING_UNAVAILABLE`.
+- shared agreement `id`
+- individual `listingId`
+- optional shared `roundTripId`
+- `rideType`, `listingType`, origin/destination
+- arrival/departure times
+- weekdays
+- status
+- `createdByCurrentUser`
+- `drivers` and `passengers`
 
-When another participant has joined, DELETE returns `409` with
-`{"code":"CONFIRMATION_REQUIRED"}`. After the owner confirms, repeat DELETE
-with `?confirmParticipants=true`. Cancellation sets the status to `CANCELLED`
-on all legs and preserves the ride and membership records.
+## Live chat endpoints
+
+All live chat endpoints require an authenticated session. Participant IDs are user email addresses.
+
+| Method | Path | Request | Successful response |
+| --- | --- | --- | --- |
+| POST | `/api/v1/conversation` | `{ "participantId": "other@example.edu" }` | `201` conversation |
+| GET | `/api/v1/conversations` | None | `{ "conversations": [...] }` |
+| GET | `/api/v1/conversations/{conversationId}/messages` | `limit` and optional `before` query parameters | Message page |
+| POST | `/api/v1/conversations/{conversationId}/messages` | `{ "content": "Hello" }` | `201` message |
+| PATCH | `/api/v1/conversations/{conversationId}/read` | None | Read receipt summary |
+
+Create a conversation:
+
+```json
+{
+  "conversationId": "uuid",
+  "participants": ["logan@example.edu", "arthur@example.edu"],
+  "createdAt": "2026-12-05T22:45:20Z"
+}
+```
+
+`participantId` must be a valid, non-empty email and cannot be the current user's email. Creating the same conversation twice returns `409`.
+
+Conversation summaries include the other participant, last message, last-message timestamp, and unread count. Message retrieval defaults to 50 messages:
+
+```text
+GET /api/v1/conversations/{conversationId}/messages?limit=50&before={messageId}
+```
+
+`limit` must be at least 1. `before` is a message ID and returns older messages. The pagination object contains `limit`, `hasMore`, and `nextCursor`.
+
+Each message contains `messageId`, `senderId`, `content`, `sentAt`, and `readAt`. Sending requires non-blank content and returns `201`.
+
+Mark-read updates incoming unread messages only. It returns:
+
+```json
+{
+  "conversationId": "uuid",
+  "markedAsRead": 3,
+  "messageIds": ["uuid"],
+  "readAt": "2026-12-05T22:45:20Z"
+}
+```
+
+Mapped chat errors use an empty response body:
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid participant email, blank content, or invalid limit |
+| `401` | Authenticated user is missing |
+| `403` | User is not a conversation participant |
+| `404` | Conversation, participant, or message cursor not found |
+| `409` | Conversation already exists |
+| `500` | Persistence or transaction failure |
+
+## Reporting endpoints
+
+| Method | Path | Request | Successful response |
+| --- | --- | --- | --- |
+| GET | `/api/v1/conversations/{conversationId}/report-rides` | None | Shared rides for reporting |
+| POST | `/api/v1/conversations/{conversationId}/reports` | `{ "category", "description", "agreementId", "requestId" }` | `201` |
+| GET | `/api/v1/dashboard/agreements/{agreementId}/report-dates` | `listingId`; optional `passengerEmail` or `driverEmail` | Valid ride date range |
+| POST | `/api/v1/dashboard/agreements/{agreementId}/reports` | Ride-report fields | `201` |
+
+Conversation report submission:
+
+```json
+{
+  "category": "SAFETY",
+  "description": "Details",
+  "agreementId": 12,
+  "requestId": "uuid"
+}
+```
+
+Shared rides returned for conversation reporting contain `agreementId` and a display `label`.
+
+Dashboard report-date query example:
+
+```text
+/api/v1/dashboard/agreements/12/report-dates
+  ?listingId={uuid}
+  &passengerEmail=person@example.edu
+```
+
+Specify exactly one of `passengerEmail` or `driverEmail`. The response contains `firstDate`, `lastDate`, and matching `weekdays`.
+
+Ride report submission fields:
+
+```json
+{
+  "passengerEmail": "person@example.edu",
+  "driverEmail": null,
+  "listingId": "uuid",
+  "rideDate": "2026-12-07",
+  "category": "SAFETY",
+  "description": "Details",
+  "requestId": "uuid",
+  "incidentConfirmed": true
+}
+```
+
+Exactly one participant email must be supplied. If `incidentConfirmed` is true, the report is submitted as an incident-confirmed report. The `description` is trimmed and defaults to an empty string.
+
+## Testing
+
+Run backend tests from `backend/`:
+
+```bash
+./mvnw clean test
+```
+
+The suite covers authentication, profiles, ride creation/retrieval/updates/cancellation, join requests, dashboard agreements, live chat, reporting, persistence mappings, geocoding, and security.
+
+## API reference
+
+Postman collection: [GoBison API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/5wjr6s8/create-ride-offer)
