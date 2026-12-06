@@ -30,7 +30,9 @@
    flutter pub get
    ```
 
-5. Ensure the backend is running. See backend.md
+5. Ensure the backend is running. See [Backend Documentation](Backend.md).
+   For a quick local testing setup, follow the local deployment instructions in
+   [Containerized Deployment](ContainerizedDeployment.md).
 
 6. Run the application:
 
