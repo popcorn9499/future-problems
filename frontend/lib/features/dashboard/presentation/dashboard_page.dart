@@ -151,6 +151,51 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  Future<void> _leaveArrangement(RideAgreement ride) async {
+    final agreementId = ride.id;
+    if (_busy || agreementId == null) return;
+    setState(() => _busy = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Leave arrangement?'),
+          content: Text(
+            ride.roundTripId == null
+                ? 'You will no longer be part of this ride arrangement.'
+                : 'You will leave both legs of this round-trip arrangement.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Stay'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Leave arrangement'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _dashboardController.leaveArrangement(agreementId);
+      if (!mounted) return;
+      final suffix = _dashboardController.errorMessage == null ? '' : ' Pull to refresh your dashboard.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('You left the ride arrangement.$suffix')),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not leave the arrangement. Refresh to check your ride.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  
   Future<void> _editRide(RideAgreement ride, List<RideAgreement> editable) async {
     if (_busy || editable.isEmpty) return;
     setState(() => _busy = true);
@@ -287,13 +332,39 @@ class _DashboardPageState extends State<DashboardPage> {
                   ? TicketCard(agreement: ride, currentUserId: widget.user.email)
                   : RoundTripGroup(agreements: group, currentUserId: widget.user.email);
 
-              if (!ride.createdByCurrentUser ||
-                  (ride.listingType != 'REQUEST' && ride.listingType != 'OFFER') ||
-                  group.every((leg) => leg.status.toUpperCase() == 'CANCELLED')) {
+              if (group.every((leg) => leg.status.toUpperCase() == 'CANCELLED')) {
                 return ticket;
               }
 
-              final editable = _actions.editableLegs(ride, _dashboardController.agreements, widget.user.email);
+              if (!ride.createdByCurrentUser) {
+                if (ride.id == null ||
+                    (ride.listingType != 'REQUEST' && ride.listingType != 'OFFER')) {
+                  return ticket;
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ticket,
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _busy ? null : () => _leaveArrangement(ride),
+                        child: const Text('Leave arrangement'),
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              if (ride.listingType != 'REQUEST' && ride.listingType != 'OFFER') {
+                return ticket;
+              }
+
+              final editable = _actions.editableLegs(
+                ride,
+                _dashboardController.agreements,
+                widget.user.email,
+              );              
               final pendingRequests = controller.getPendingRequestsFor(group);
 
               return Column(

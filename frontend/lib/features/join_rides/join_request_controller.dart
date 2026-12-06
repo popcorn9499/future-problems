@@ -69,6 +69,50 @@ class JoinRequestController extends ChangeNotifier {
         return 'Unable to submit your join request. Please try again.';
     }
   }
+
+  Future<bool> cancelForOffer(String offerId) =>
+    _cancel(() => _joinRequestService.cancelForOffer(offerId));
+
+  Future<bool> cancelForRequest(String requestId) =>
+      _cancel(() => _joinRequestService.cancelForRequest(requestId));
+
+  Future<bool> _cancel(Future<void> Function() cancel) async {
+    if (isLoading) return false;
+
+    isLoading = true;
+    errorMessage = null;
+    errorCode = null;
+    notifyListeners();
+
+    try {
+      await cancel();
+      return true;
+    } catch (e) {
+      errorCode = e is JoinRequestException ? e.code : null;
+      errorMessage = _handleCancelError(extractErrorCode(e), errorCode);
+      return false;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  String _handleCancelError(int status, String? reason) {
+    switch (reason) {
+      case 'JOIN_REQUEST_NOT_PENDING':
+        return "This request has already been answered, so it can't be cancelled.";
+      case 'JOIN_REQUEST_NOT_FOUND':
+        return 'This join request no longer exists.';
+    }
+    switch (status) {
+      case 401:
+        return 'Your session has expired. Please sign in again.';
+      case 500:
+        return 'Something went wrong. Please try again later.';
+      default:
+        return 'Unable to cancel your join request. Please try again.';
+    }
+  }
 }
 
 int extractErrorCode(Object e) {

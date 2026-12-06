@@ -99,7 +99,6 @@ void main() {
     await tester.tap(find.text(label).last);
     await settle(tester);
   }
-
   group('CarpoolMultiSourceMapPage filter bar', () {
     testWidgets('places evenly sized filters at the top of the map', (
       tester,
@@ -922,6 +921,41 @@ group('CarpoolMultiSourceMapPage profile popup', () {
   });
 
   group('CarpoolMultiSourceMapPage map', () {
+    testWidgets('centers the pickup area on the listing coordinates', (
+      tester,
+    ) async {
+      const latitude = 49.8951;
+      const longitude = -97.1384;
+      await pumpMapPage(
+        tester,
+        respond: (request) async => request.url.path.endsWith('/requests')
+            ? http.Response(
+                '{"requests":[{"city":"Winnipeg","location":'
+                '{"latitude":$latitude,"longitude":$longitude}}]}',
+                200,
+              )
+            : http.Response('{"offers":[]}', 200),
+      );
+
+      final marker = tester
+          .widget<MarkerLayer>(find.byType(MarkerLayer))
+          .markers
+          .single;
+      expect(marker.point.latitude, latitude);
+      expect(marker.point.longitude, longitude);
+      expect(marker.width, marker.height);
+      final area = find.descendant(
+        of: find.byWidget(marker.child),
+        matching: find.byType(AnimatedContainer),
+      );
+      final decoration = tester.widget<AnimatedContainer>(area).decoration;
+      expect((decoration as BoxDecoration).shape, BoxShape.circle);
+      expect(
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).options.maxZoom,
+        14,
+      );
+    });
+
     testWidgets('shows OpenStreetMap attribution', (WidgetTester tester) async {
       await pumpMapPage(tester);
 
@@ -1047,8 +1081,9 @@ group('CarpoolMultiSourceMapPage profile popup', () {
           },
           () => MockClient((request) async {
             final path = request.url.path;
-            if (!path.startsWith('/api/v1/rides/'))
+            if (!path.startsWith('/api/v1/rides/')) {
               return http.Response('', 404);
+            }
             requestedSources.add(path);
             if (!expired) return http.Response('{}', 200);
             if (path.endsWith('/offers')) return pendingOffers.future;
@@ -1338,7 +1373,11 @@ group('CarpoolMultiSourceMapPage join requests', () {
       submittedRequests.single.url.path,
       '/api/v1/rides/offers/$offerId/join-offers',
     );
-    expect(find.text('Request Pending'), findsOneWidget);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsNothing);
     expect(
       find.text(
         'Your join request has been sent. Waiting for the poster to respond.',
@@ -1384,7 +1423,11 @@ group('CarpoolMultiSourceMapPage join requests', () {
       submittedRequests.single.url.path,
       '/api/v1/rides/requests/$requestId/join-requests',
     );
-    expect(find.text('Request Pending'), findsOneWidget);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsNothing);
   });
 
   for (final (kind, source, expectedPath) in [
@@ -1438,13 +1481,16 @@ group('CarpoolMultiSourceMapPage join requests', () {
           submittedRequests.single.url.path,
           isNot(contains(departureId)),
         );
-        expect(find.text('Request Pending'), findsOneWidget);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+          findsOneWidget,
+        );
+        expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsNothing);
       },
     );
   }
 
   for (final (status, label) in [
-    ('PENDING', 'Request Pending'),
     ('ACCEPTED', 'Joined'),
     ('DECLINED', 'Request Declined'),
   ]) {
@@ -1486,6 +1532,45 @@ group('CarpoolMultiSourceMapPage join requests', () {
       expect(submittedRequests, isEmpty);
     });
   }
+
+  testWidgets('shows an enabled cancel button when status is PENDING', (
+    tester,
+  ) async {
+    final submittedRequests = <http.Request>[];
+
+    await pumpMapPage(
+      tester,
+      respond: (request) async {
+        if (request.url.path.endsWith('/offers')) {
+          return http.Response(
+            rideResponse(
+              'offers',
+              idField: 'offerId',
+              id: offerId,
+              joinStatus: 'PENDING',
+            ),
+            200,
+          );
+        }
+
+        if (request.method == 'POST') {
+          submittedRequests.add(request);
+          return http.Response('{}', 201);
+        }
+
+        return http.Response('{}', 200);
+      },
+    );
+
+    await openFirstRideDetails(tester);
+
+    final cancelButton =
+        find.widgetWithText(OutlinedButton, 'Cancel Join Request');
+    expect(cancelButton, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(cancelButton).onPressed, isNotNull);
+    expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsNothing);
+    expect(submittedRequests, isEmpty);
+  });
 
   testWidgets('treats ALREADY_REQUESTED as a pending request', (
     tester,
@@ -1579,6 +1664,167 @@ group('CarpoolMultiSourceMapPage join requests', () {
       );
       expect(find.text('Ask to Join Ride'), findsOneWidget);
     });
-  });
 
+    testWidgets('cancelling a pending offer join request sends DELETE and '
+        'restores the join button', (tester) async {
+      final deleteRequests = <http.Request>[];
+
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse(
+                'offers',
+                idField: 'offerId',
+                id: offerId,
+                joinStatus: 'PENDING',
+              ),
+              200,
+            );
+          }
+
+          if (request.method == 'DELETE') {
+            deleteRequests.add(request);
+            return http.Response('', 204);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      );
+      await settle(tester);
+
+      expect(deleteRequests, hasLength(1));
+      expect(
+        deleteRequests.single.url.path,
+        '/api/v1/rides/offers/$offerId/join-offers',
+      );
+      expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsOneWidget);
+      expect(find.text('Cancel Join Request'), findsNothing);
+    });
+
+    testWidgets('cancelling a pending ride request join request uses the '
+        'requests path', (tester) async {
+      final deleteRequests = <http.Request>[];
+
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/requests')) {
+            return http.Response(
+              rideResponse(
+                'requests',
+                idField: 'requestId',
+                id: requestId,
+                joinStatus: 'PENDING',
+              ),
+              200,
+            );
+          }
+
+          if (request.method == 'DELETE') {
+            deleteRequests.add(request);
+            return http.Response('', 204);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      );
+      await settle(tester);
+
+      expect(
+        deleteRequests.single.url.path,
+        '/api/v1/rides/requests/$requestId/join-requests',
+      );
+      expect(find.widgetWithText(FilledButton, 'Ask to Join Ride'), findsOneWidget);
+    });
+
+    testWidgets('uses the arrival leg ID when cancelling a round-trip offer', (
+      tester,
+    ) async {
+      final deleteRequests = <http.Request>[];
+
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse('offers', roundTrip: true, joinStatus: 'PENDING'),
+              200,
+            );
+          }
+
+          if (request.method == 'DELETE') {
+            deleteRequests.add(request);
+            return http.Response('', 204);
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      );
+      await settle(tester);
+
+      expect(
+        deleteRequests.single.url.path,
+        '/api/v1/rides/offers/$arrivalId/join-offers',
+      );
+    });
+
+    testWidgets('shows an error and keeps the request pending when the poster '
+        'already answered', (tester) async {
+      await pumpMapPage(
+        tester,
+        respond: (request) async {
+          if (request.url.path.endsWith('/offers')) {
+            return http.Response(
+              rideResponse(
+                'offers',
+                idField: 'offerId',
+                id: offerId,
+                joinStatus: 'PENDING',
+              ),
+              200,
+            );
+          }
+
+          if (request.method == 'DELETE') {
+            return http.Response(
+              '{"code":"JOIN_REQUEST_NOT_PENDING"}',
+              409,
+            );
+          }
+
+          return http.Response('{}', 200);
+        },
+      );
+
+      await openFirstRideDetails(tester);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Cancel Join Request'),
+      );
+      await settle(tester);
+
+      expect(
+        find.text(
+          "This request has already been answered, so it can't be cancelled.",
+        ),
+        findsOneWidget,
+      );
+    });
+  });
 }

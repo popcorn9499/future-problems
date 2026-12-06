@@ -15,6 +15,12 @@ public interface RideAgreementRepository {
 
     void addMember(Long agreementId, String userEmail, String role);
 
+    boolean removeMember(Long agreementId, String userEmail);
+
+    void reopenOfferIfCapacityAvailable(Long agreementId);
+
+    void reopenRequestIfCapacityAvailable(Long agreementId);
+
     /** How many members of the agreement have this role (DRIVER or PASSENGER). */
     int countMembers(Long agreementId, String role);
 

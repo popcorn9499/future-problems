@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -331,6 +332,8 @@ class RideRetrievalTest {
         RideOffer arrivalLeg = offer(RideType.ARRIVAL, roundTripId);
         RideOffer departureLeg = offer(RideType.DEPARTURE, roundTripId);
         List<RideOffer> offers = List.of(departureLeg, single, arrivalLeg);
+        when(departureLeg.getLocation()).thenReturn(new GeoLocation(-97.1381, 49.8951));
+        when(arrivalLeg.getLocation()).thenReturn(new GeoLocation(-97.1381, 49.8951));
         when(single.getUserId()).thenReturn("missing@myumanitoba.ca");
         var poster = new User("driver@myumanitoba.ca", "secret", "Jordan", "Lee", true);
         poster.setAvatarColor("#D1C4E9");
@@ -354,6 +357,9 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.offers[0].daysOfWeek[0]").value("MONDAY"))
                 .andExpect(jsonPath("$.offers[0].passengerNum").value(3))
                 .andExpect(jsonPath("$.offers[0].askingForDrivers").value(false))
+                .andExpect(jsonPath("$.offers[0].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.offers[0].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.offers[0].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 // Round trip collapsed into one summary
                 .andExpect(jsonPath("$.offers[1].rideType").value("roundTrip"))
                 .andExpect(jsonPath("$.offers[1].offerId").value(nullValue()))
@@ -363,6 +369,9 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.offers[1].arrivalTime").value("08:30"))
                 .andExpect(jsonPath("$.offers[1].departureTime").value("16:30"))
                 .andExpect(jsonPath("$.offers[1].city").value("Winnipeg"))
+                .andExpect(jsonPath("$.offers[1].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.offers[1].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.offers[1].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 .andExpect(jsonPath("$.offers[1].poster.firstName").value("Jordan"))
                 .andExpect(jsonPath("$.offers[1].poster.lastName").value("Lee"))
                 .andExpect(jsonPath("$.offers[1].poster.avatarColor").value("#D1C4E9"))
@@ -378,6 +387,7 @@ class RideRetrievalTest {
         RideRequest arrivalLeg = request(RideType.ARRIVAL, roundTripId);
         RideRequest departureLeg = request(RideType.DEPARTURE, roundTripId);
         List<RideRequest> requests = List.of(arrivalLeg, departureLeg, single);
+        when(single.getLocation()).thenReturn(null);
         when(single.getUserId()).thenReturn("missing@myumanitoba.ca");
         var poster = new User("rider@myumanitoba.ca", "secret", "Jordan", "Lee", true);
         poster.setAvatarColor("#D1C4E9");
@@ -397,6 +407,8 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.requests[0].poster").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.requests[0].departureTime").value("16:30"))
                 .andExpect(jsonPath("$.requests[0].daysOfWeek[0]").value("TUESDAY"))
+                .andExpect(jsonPath("$.requests[0].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.requests[0].location").value(nullValue()))
                 .andExpect(jsonPath("$.requests[1].rideType").value("roundTrip"))
                 .andExpect(jsonPath("$.requests[1].requestId").value(nullValue()))
                 .andExpect(jsonPath("$.requests[1].roundTripId").value(roundTripId.toString()))
@@ -404,6 +416,9 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.requests[1].departureId").value(departureLeg.getRequestId().toString()))
                 .andExpect(jsonPath("$.requests[1].arrivalTime").value("08:30"))
                 .andExpect(jsonPath("$.requests[1].departureTime").value("16:30"))
+                .andExpect(jsonPath("$.requests[1].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.requests[1].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.requests[1].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 .andExpect(jsonPath("$.requests[1].poster.firstName").value("Jordan"))
                 .andExpect(jsonPath("$.requests[1].poster.lastName").value("Lee"))
                 .andExpect(jsonPath("$.requests[1].poster.avatarColor").value("#D1C4E9"))

@@ -5,6 +5,7 @@ import '../../../core/models/ride_agreement.dart';
 import '../../../core/theme/app_colors.dart';
 import '../dashboard_controller.dart';
 import '../../join_rides/join_request_service.dart';
+import 'dart:async';
 
 class PendingJoinRequestsDialog extends StatefulWidget {
   const PendingJoinRequestsDialog({
@@ -44,7 +45,7 @@ class _PendingJoinRequestsDialogState
         // A 409 means the list on screen is out of date (ride full, request
         // already handled), so refresh it as well as explaining why.
         if (e is JoinRequestException && e.statusCode == 409) {
-          widget.controller.loadPendingJoinRequests();
+          unawaited(widget.controller.loadPendingJoinRequests());
         }
 
         setState(() => _actionError = _errorMessage(e, accept));

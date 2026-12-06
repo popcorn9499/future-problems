@@ -75,6 +75,7 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
                 SELECT request FROM JoinRequestEntity request
                 WHERE request.offerId = :offerId
                   AND request.userEmail = :userEmail
+                ORDER BY request.createdAt DESC
                 """, JoinRequestEntity.class)
                 .setParameter("offerId", offerId)
                 .setParameter("userEmail", userEmail)
@@ -93,6 +94,7 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
                 SELECT request FROM JoinRequestEntity request
                 WHERE request.requestId = :requestId
                   AND request.userEmail = :userEmail
+                ORDER BY request.createdAt DESC
                 """, JoinRequestEntity.class)
                 .setParameter("requestId", requestId)
                 .setParameter("userEmail", userEmail)
@@ -114,6 +116,43 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
         entityManager.flush();
 
         return Optional.of(entity.toDomain());
+    }
+
+    @Override
+    @Transactional
+    public int deleteActiveRequestsForArrangement(Long agreementId, String userEmail) {
+        return entityManager.createNativeQuery("""
+                DELETE FROM ride_join_requests join_request
+                WHERE join_request.user_email = :userEmail
+                  AND join_request.status IN ('PENDING', 'ACCEPTED')
+                  AND (
+                      join_request.offer_id IN (
+                          SELECT related.offer_id
+                          FROM ride_agreements agreement
+                          JOIN ride_offers anchor
+                            ON anchor.offer_id = agreement.offer_id
+                          JOIN ride_offers related
+                            ON related.offer_id = anchor.offer_id
+                            OR (anchor.round_trip_id IS NOT NULL
+                                AND related.round_trip_id = anchor.round_trip_id)
+                          WHERE agreement.agreement_id = :agreementId
+                      )
+                      OR join_request.request_id IN (
+                          SELECT related.request_id
+                          FROM ride_agreements agreement
+                          JOIN ride_requests anchor
+                            ON anchor.request_id = agreement.request_id
+                          JOIN ride_requests related
+                            ON related.request_id = anchor.request_id
+                            OR (anchor.round_trip_id IS NOT NULL
+                                AND related.round_trip_id = anchor.round_trip_id)
+                          WHERE agreement.agreement_id = :agreementId
+                      )
+                  )
+                """)
+                .setParameter("agreementId", agreementId)
+                .setParameter("userEmail", userEmail)
+                .executeUpdate();
     }
 
     @Override
@@ -235,6 +274,34 @@ public class JoinRequestRepositoryImpl implements JoinRequestRepository {
                 .stream()
                 .map(JoinRequestEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public int deletePendingForOffer(UUID offerId, String userEmail) {
+        return entityManager.createQuery("""
+                DELETE FROM JoinRequestEntity request
+                WHERE request.offerId = :offerId
+                AND request.userEmail = :userEmail
+                AND request.status = 'PENDING'
+                """)
+                .setParameter("offerId", offerId)
+                .setParameter("userEmail", userEmail)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional
+    public int deletePendingForRequest(UUID requestId, String userEmail) {
+        return entityManager.createQuery("""
+                DELETE FROM JoinRequestEntity request
+                WHERE request.requestId = :requestId
+                AND request.userEmail = :userEmail
+                AND request.status = 'PENDING'
+                """)
+                .setParameter("requestId", requestId)
+                .setParameter("userEmail", userEmail)
+                .executeUpdate();
     }
 
 }

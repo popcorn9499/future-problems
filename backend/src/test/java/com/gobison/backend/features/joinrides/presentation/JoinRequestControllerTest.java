@@ -1,10 +1,12 @@
 
 package com.gobison.backend.features.joinrides.presentation;
 
+import com.gobison.backend.features.joinrides.application.CancelJoinRequestService;
 import com.gobison.backend.features.joinrides.application.RetrieveJoinRequestsService;
 import com.gobison.backend.features.joinrides.application.ReviewJoinRequestService;
 import com.gobison.backend.features.joinrides.application.SubmitJoinRequestService;
 import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
+import com.gobison.backend.features.joinrides.application.JoinRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +29,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 @ExtendWith(MockitoExtension.class)
 class JoinRequestControllerTest {
@@ -44,6 +48,9 @@ class JoinRequestControllerTest {
     @Mock
     private RetrieveJoinRequestsService retrieveJoinRequestsService;
 
+    @Mock
+    private CancelJoinRequestService cancelJoinRequestService;
+
     private MockMvc mvc;
 
     @BeforeEach
@@ -52,7 +59,8 @@ class JoinRequestControllerTest {
                 new JoinRequestController(
                         submitJoinRequestService,
                         reviewJoinRequestService,
-                        retrieveJoinRequestsService
+                        retrieveJoinRequestsService,
+                        cancelJoinRequestService
                 );
 
         mvc = MockMvcBuilders.standaloneSetup(controller)
@@ -169,5 +177,94 @@ class JoinRequestControllerTest {
 
         verify(retrieveJoinRequestsService).retrievePendingForOwner(EMAIL);
         verify(retrieveJoinRequestsService).retrieveApplicants(anyList());
+        }
+
+        @Test
+        void cancellingOfferJoinRequestReturnsNoContent() throws Exception {
+                mvc.perform(delete(
+                                "/api/v1/rides/offers/{offerId}/join-offers",
+                                OFFER_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isNoContent())
+                        .andExpect(content().string(""));
+
+                verify(cancelJoinRequestService).cancelForOffer(EMAIL, OFFER_ID);
+                verify(cancelJoinRequestService, never())
+                        .cancelForRequest(anyString(), any());
+        }
+
+        @Test
+        void cancellingRequestJoinRequestReturnsNoContent() throws Exception {
+                mvc.perform(delete(
+                                "/api/v1/rides/requests/{requestId}/join-requests",
+                                REQUEST_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isNoContent());
+
+                verify(cancelJoinRequestService).cancelForRequest(EMAIL, REQUEST_ID);
+                verify(cancelJoinRequestService, never())
+                        .cancelForOffer(anyString(), any());
+        }
+
+        @Test
+        void cancellingMissingOfferJoinRequestReturnsNotFound() throws Exception {
+                doThrow(new JoinRequestException(
+                        JoinRequestException.Reason.JOIN_REQUEST_NOT_FOUND))
+                        .when(cancelJoinRequestService).cancelForOffer(EMAIL, OFFER_ID);
+
+                mvc.perform(delete(
+                                "/api/v1/rides/offers/{offerId}/join-offers",
+                                OFFER_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isNotFound())
+                        .andExpect(jsonPath("$.code").value("JOIN_REQUEST_NOT_FOUND"));
+        }
+
+        @Test
+        void cancellingOfferJoinRequestThatIsNotPendingReturnsConflict() throws Exception {
+                doThrow(new JoinRequestException(
+                        JoinRequestException.Reason.JOIN_REQUEST_NOT_PENDING))
+                        .when(cancelJoinRequestService).cancelForOffer(EMAIL, OFFER_ID);
+
+                mvc.perform(delete(
+                                "/api/v1/rides/offers/{offerId}/join-offers",
+                                OFFER_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("JOIN_REQUEST_NOT_PENDING"));
+        }
+
+        @Test
+        void cancellingMissingRequestJoinRequestReturnsNotFound() throws Exception {
+                doThrow(new JoinRequestException(
+                        JoinRequestException.Reason.JOIN_REQUEST_NOT_FOUND))
+                        .when(cancelJoinRequestService).cancelForRequest(EMAIL, REQUEST_ID);
+
+                mvc.perform(delete(
+                                "/api/v1/rides/requests/{requestId}/join-requests",
+                                REQUEST_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isNotFound())
+                        .andExpect(jsonPath("$.code").value("JOIN_REQUEST_NOT_FOUND"));
+        }
+
+        @Test
+        void cancellingRequestJoinRequestThatIsNotPendingReturnsConflict() throws Exception {
+                doThrow(new JoinRequestException(
+                        JoinRequestException.Reason.JOIN_REQUEST_NOT_PENDING))
+                        .when(cancelJoinRequestService).cancelForRequest(EMAIL, REQUEST_ID);
+
+                mvc.perform(delete(
+                                "/api/v1/rides/requests/{requestId}/join-requests",
+                                REQUEST_ID)
+                                .principal(new UsernamePasswordAuthenticationToken(
+                                        EMAIL, "")))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("JOIN_REQUEST_NOT_PENDING"));
         }
 }
