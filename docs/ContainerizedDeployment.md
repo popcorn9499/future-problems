@@ -6,7 +6,7 @@ This guide covers the Dockerfiles and Ansible deployment configuration under `de
 
 ```text
 Browser -- HTTPS :443 --> Apache on the VPS
-                              `-- all paths --> 127.0.0.1:8081 (production) or :8082 (test)
+                              `-- all paths --> 127.0.0.1:8083 (production) or :8082 (test)
                                                    |
                                                    v
                                                 Nginx :80
@@ -95,7 +95,7 @@ Environment defaults are in:
 
 | Environment | Compose project | Stack directory on VPS | Nginx host port | Supabase JDBC URL |
 | --- | --- | --- | ---: | --- |
-| Production | `gobison-production` | `/DockerContainers/gobison/production` | `8081` | `deploy/ansible/group_vars/production/vars.yml` |
+| Production | `gobison-production` | `/DockerContainers/gobison/production` | `8083` | `deploy/ansible/group_vars/production/vars.yml` |
 | Test | `gobison-test` | `/DockerContainers/gobison/test` | `8082` | `deploy/ansible/group_vars/test/vars.yml` |
 
 Replace the placeholder pooler host before deployment. Check that the Apache certificate paths exist and that the managed vhost names do not conflict with existing configuration.
