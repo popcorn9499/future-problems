@@ -1,0 +1,748 @@
+---
+- name: Deploy GoBison containers
+  hosts: gobison
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Confirm the existing Docker Engine is reachable
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+      changed_when: false
+
+    - name: Confirm the Docker Compose v2 plugin is installed
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - version
+      changed_when: false
+
+    - name: Validate deployment inputs before changing the server
+      ansible.builtin.assert:
+        that:
+          - environment_name in ['production', 'test']
+          - backend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}$')
+          - frontend_image is match('^ghcr\.io/[^:]+/[^:]+:[0-9a-f]{40}-(production|test)$')
+          - supabase_db_url is defined and supabase_db_url is match('^jdbc:postgresql://[^/]+/.+') and 'sslmode=require' in supabase_db_url and 'REPLACE_' not in supabase_db_url
+          - supabase_db_username is defined and supabase_db_username | length > 0 and not supabase_db_username.startswith('REPLACE_')
+          - supabase_db_password is defined and supabase_db_password | length > 0 and not supabase_db_password.startswith('REPLACE_')
+          - mail_password is defined and mail_password | length > 0 and not mail_password.startswith('REPLACE_')
+          - ghcr_username is defined and ghcr_username | length > 0 and not ghcr_username.startswith('REPLACE_')
+          - ghcr_read_token is defined and ghcr_read_token | length > 0 and not ghcr_read_token.startswith('REPLACE_')
+        fail_msg: >-
+          Deployment is not configured. Review the Supabase connection details and encrypted vault,
+          then verify the deployment inputs before continuing.
+
+    - name: Check the configured Apache certificate and key
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ apache_tls_certificate_file }}"
+        - "{{ apache_tls_certificate_key_file }}"
+        - "{{ apache_tls_options_file }}"
+      register: apache_tls_files
+      when: apache_manage_vhost | bool
+
+    - name: Require existing Apache TLS files
+      ansible.builtin.assert:
+        that: item.stat.exists
+        fail_msg: "Configured Apache TLS file does not exist: {{ item.item }}"
+      loop: "{{ apache_tls_files.results }}"
+      when: apache_manage_vhost | bool
+
+  tasks:
+    - name: Install the Docker SDK and Apache
+      block:
+        - name: Install the Docker SDK and Apache packages
+          ansible.builtin.apt:
+            name:
+              - python3-docker
+              - apache2
+            state: present
+            update_cache: true
+      rescue:
+        - name: Email package installation failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve package installation failure status
+          ansible.builtin.fail:
+            msg: >-
+              Package installation failed on {{ inventory_hostname }}.
+              Review the preceding Ansible error and deployment failure email status.
+
+    - name: Ensure Docker is enabled and running
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create the application stack directory
+      ansible.builtin.file:
+        path: "{{ stack_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Check for an existing Compose environment for rollback
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/.env"
+      register: previous_stack_environment
+
+    - name: Check for the previous Supabase database password file
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/secrets/supabase_db_password"
+      register: previous_supabase_db_password
+
+    - name: Check for the previous mail password file
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/secrets/mail_password"
+      register: previous_mail_password
+
+    - name: Preserve the previous Supabase database password
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/secrets/supabase_db_password"
+        dest: "{{ stack_directory }}/supabase-db-password.rollback"
+        remote_src: true
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      when: previous_supabase_db_password.stat.exists
+
+    - name: Preserve the previous mail password
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/secrets/mail_password"
+        dest: "{{ stack_directory }}/mail-password.rollback"
+        remote_src: true
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      when: previous_mail_password.stat.exists
+
+    - name: Preserve the previous Compose environment
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/.env"
+        dest: "{{ stack_directory }}/.env.rollback"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: previous_stack_environment.stat.exists
+
+    - name: Check for an existing Compose definition for rollback
+      ansible.builtin.stat:
+        path: "{{ stack_directory }}/compose.yaml"
+      register: previous_compose_definition
+
+    - name: Preserve the previous Compose definition
+      ansible.builtin.copy:
+        src: "{{ stack_directory }}/compose.yaml"
+        dest: "{{ stack_directory }}/compose.rollback.yaml"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: previous_compose_definition.stat.exists
+
+    - name: Check for an existing managed Apache vhost
+      ansible.builtin.stat:
+        path: "/etc/apache2/sites-available/{{ apache_site_name }}"
+      register: previous_apache_vhost
+      when: apache_manage_vhost | bool
+
+    - name: Preserve the previous managed Apache vhost
+      ansible.builtin.copy:
+        src: "/etc/apache2/sites-available/{{ apache_site_name }}"
+        dest: "{{ stack_directory }}/apache-vhost.rollback"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when:
+        - apache_manage_vhost | bool
+        - previous_apache_vhost.stat.exists
+
+    - name: Install the Compose definition
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../compose.yaml"
+        dest: "{{ stack_directory }}/compose.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the protected Compose environment
+      ansible.builtin.template:
+        src: templates/environment.env.j2
+        dest: "{{ stack_directory }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Create the application secret directory
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/secrets"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install the Supabase database password secret
+      ansible.builtin.template:
+        src: templates/supabase-db-password.j2
+        dest: "{{ stack_directory }}/secrets/supabase_db_password"
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      no_log: true
+
+    - name: Install the mail password secret
+      ansible.builtin.template:
+        src: templates/mail-password.j2
+        dest: "{{ stack_directory }}/secrets/mail_password"
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      no_log: true
+
+    - name: Authenticate to GHCR to pull private images
+      community.docker.docker_login:
+        registry_url: ghcr.io
+        username: "{{ ghcr_username }}"
+        password: "{{ ghcr_read_token }}"
+        state: present
+      no_log: true
+
+    - name: Pull the exact application images before cutover
+      block:
+        - name: Pull the exact application images
+          community.docker.docker_image:
+            name: "{{ item }}"
+            source: pull
+          loop:
+            - "{{ backend_image }}"
+            - "{{ frontend_image }}"
+      rescue:
+        - name: Email image pull failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve image pull failure status
+          ansible.builtin.fail:
+            msg: >-
+              Application image pull failed on {{ inventory_hostname }}.
+              Review the preceding Ansible error and deployment failure email status.
+
+    - name: Deploy the container stack
+      block:
+        - name: Start the selected Compose stack and wait for healthy services
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            pull: never
+            state: present
+            remove_orphans: true
+            wait: true
+            wait_timeout: 180
+
+        - name: Fetch the frontend app shell locally
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/"
+            status_code: 200
+            return_content: true
+          register: frontend_response
+          retries: 12
+          delay: 5
+          until: frontend_response.status == 200
+
+        - name: Verify the frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in frontend_response.content"
+              - "'flutter_bootstrap.js' in frontend_response.content"
+            fail_msg: "The frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/flutter_bootstrap.js"
+            method: HEAD
+            status_code: 200
+            return_content: false
+          register: frontend_bootstrap
+          retries: 12
+          delay: 5
+          until: frontend_bootstrap.status == 200
+
+        - name: Verify the frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/main.dart.js"
+            method: HEAD
+            status_code: 200
+            return_content: false
+          register: frontend_bundle
+          retries: 12
+          delay: 5
+          until: frontend_bundle.status == 200
+
+        - name: Verify the Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in frontend_bootstrap.content_type"
+              - "'javascript' in frontend_bundle.content_type"
+            fail_msg: "A Flutter JavaScript asset resolved to a non-JavaScript response."
+
+        - name: Verify the backend auth route responds through the frontend proxy
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/api/v1/auth/me"
+            status_code: 401
+            return_content: false
+          register: backend_smoke_test
+          retries: 12
+          delay: 5
+          until: backend_smoke_test.status == 401
+
+        - name: Enable the Apache proxy modules
+          ansible.builtin.command:
+            argv:
+              - a2enmod
+              - "{{ item }}"
+          loop:
+            - ssl
+            - proxy
+            - proxy_http
+            - headers
+          register: apache_modules
+          changed_when: "'Enabling module' in apache_modules.stdout"
+          when: apache_manage_vhost | bool
+
+        - name: Install the Apache container proxy vhost
+          ansible.builtin.template:
+            src: templates/apache-vhost.conf.j2
+            dest: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            owner: root
+            group: root
+            mode: "0644"
+          when: apache_manage_vhost | bool
+
+        - name: Enable the Apache container proxy vhost
+          ansible.builtin.command:
+            argv:
+              - a2ensite
+              - "{{ apache_site_name }}"
+          register: apache_site_enabled
+          changed_when: "'Enabling site' in apache_site_enabled.stdout"
+          when: apache_manage_vhost | bool
+
+        - name: Validate the Apache configuration
+          ansible.builtin.command:
+            argv:
+              - apache2ctl
+              - configtest
+          changed_when: false
+          when: apache_manage_vhost | bool
+
+        - name: Reload Apache after successful configuration validation
+          ansible.builtin.service:
+            name: apache2
+            state: reloaded
+          when: apache_manage_vhost | bool
+
+        - name: Verify the Apache HTTP vhost redirects to HTTPS
+          ansible.builtin.uri:
+            url: "http://{{ domain_name }}/"
+            follow_redirects: none
+            status_code: 301
+            return_content: false
+          register: apache_http_redirect
+          retries: 12
+          delay: 5
+          until: apache_http_redirect.status == 301
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache redirect targets this HTTPS vhost
+          ansible.builtin.assert:
+            that:
+              - apache_http_redirect.location == 'https://' ~ domain_name ~ '/'
+            fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
+          when: apache_manage_vhost | bool
+
+        - name: Fetch the Apache HTTPS frontend app shell with a valid certificate
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/"
+            validate_certs: true
+            status_code: 200
+            return_content: true
+          register: apache_https_frontend
+          retries: 12
+          delay: 5
+          until: apache_https_frontend.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in apache_https_frontend.content"
+              - "'flutter_bootstrap.js' in apache_https_frontend.content"
+            fail_msg: "The HTTPS frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/flutter_bootstrap.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: apache_https_bootstrap
+          retries: 12
+          delay: 5
+          until: apache_https_bootstrap.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/main.dart.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: apache_https_bundle
+          retries: 12
+          delay: 5
+          until: apache_https_bundle.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the HTTPS Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in apache_https_bootstrap.content_type"
+              - "'javascript' in apache_https_bundle.content_type"
+            fail_msg: "An HTTPS Flutter JavaScript asset resolved to a non-JavaScript response."
+
+        - name: Verify the backend auth route through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/me"
+            validate_certs: true
+            status_code: 401
+            return_content: false
+          register: apache_https_backend
+          retries: 12
+          delay: 5
+          until: apache_https_backend.status == 401
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify backend database access through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/login"
+            method: POST
+            validate_certs: true
+            body_format: json
+            body:
+              email: ansible-healthcheck@invalid.example
+              password: invalid-healthcheck-password
+            status_code: 401
+            return_content: false
+          register: apache_https_database
+          retries: 12
+          delay: 5
+          until: apache_https_database.status == 401
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+      rescue:
+        - name: Email container deployment failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Restore the previous Compose environment when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/.env.rollback"
+            dest: "{{ stack_directory }}/.env"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0600"
+          when: previous_stack_environment.stat.exists
+
+        - name: Restore the previous Compose definition when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/compose.rollback.yaml"
+            dest: "{{ stack_directory }}/compose.yaml"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_compose_definition.stat.exists
+
+        - name: Restore the previous Supabase database password when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/supabase-db-password.rollback"
+            dest: "{{ stack_directory }}/secrets/supabase_db_password"
+            remote_src: true
+            owner: "10001"
+            group: "10001"
+            mode: "0400"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_supabase_db_password.stat.exists
+
+        - name: Restore the previous mail password when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/mail-password.rollback"
+            dest: "{{ stack_directory }}/secrets/mail_password"
+            remote_src: true
+            owner: "10001"
+            group: "10001"
+            mode: "0400"
+          when:
+            - previous_stack_environment.stat.exists
+            - previous_mail_password.stat.exists
+
+        - name: Restore the previous Apache vhost file when one exists
+          ansible.builtin.copy:
+            src: "{{ stack_directory }}/apache-vhost.rollback"
+            dest: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - apache_manage_vhost | bool
+            - previous_stack_environment.stat.exists
+            - previous_apache_vhost.stat.exists
+
+        - name: Remove a newly created Apache vhost during first-deploy rollback
+          ansible.builtin.file:
+            path: "/etc/apache2/sites-available/{{ apache_site_name }}"
+            state: absent
+          when:
+            - apache_manage_vhost | bool
+            - not previous_stack_environment.stat.exists
+            - not previous_apache_vhost.stat.exists
+
+        - name: Disable the container vhost during rollback
+          ansible.builtin.command:
+            argv:
+              - a2dissite
+              - "{{ apache_site_name }}"
+          register: rollback_container_site
+          changed_when: false
+          failed_when: false
+          when:
+            - apache_manage_vhost | bool
+            - not previous_stack_environment.stat.exists
+
+        - name: Check whether the restored Apache configuration is valid
+          ansible.builtin.command:
+            argv:
+              - apache2ctl
+              - configtest
+          register: rollback_apache_config
+          changed_when: false
+          failed_when: false
+          when: apache_manage_vhost | bool
+
+        - name: Reload Apache if the rollback configuration is valid
+          ansible.builtin.service:
+            name: apache2
+            state: reloaded
+          when:
+            - apache_manage_vhost | bool
+            - rollback_apache_config.rc == 0
+
+        - name: Stop the failed container stack during rollback
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            state: absent
+          failed_when: false
+          when: not previous_stack_environment.stat.exists
+
+        - name: Restore the previous healthy Compose stack
+          community.docker.docker_compose_v2:
+            project_src: "{{ stack_directory }}"
+            project_name: "{{ compose_project_name }}"
+            files:
+              - compose.yaml
+            pull: never
+            state: present
+            wait: true
+            wait_timeout: 180
+          when: previous_stack_environment.stat.exists
+
+        - name: Preserve deployment failure status after rollback
+          ansible.builtin.fail:
+            msg: >-
+              Container deployment failed. Ansible attempted to restore the previous container
+              stack and managed Apache vhost; inspect the preceding errors, server state, and
+              deployment failure email status.
+
+    - name: Remove the previous Compose environment backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/.env.rollback"
+        state: absent
+
+    - name: Remove the previous Compose definition backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/compose.rollback.yaml"
+        state: absent
+
+    - name: Remove the previous Supabase database password backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/supabase-db-password.rollback"
+        state: absent
+
+    - name: Remove the previous mail password backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/mail-password.rollback"
+        state: absent
+
+    - name: Remove the previous Apache vhost backup after successful cutover
+      ansible.builtin.file:
+        path: "{{ stack_directory }}/apache-vhost.rollback"
+        state: absent
+      when: apache_manage_vhost | bool
+
+- name: Run tagged GoBison health checks
+  hosts: gobison
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Check HTTP redirect, Apache HTTPS, and proxied application routes
+      block:
+        - name: Verify the Apache HTTP vhost redirects to HTTPS
+          ansible.builtin.uri:
+            url: "http://{{ domain_name }}/"
+            follow_redirects: none
+            status_code: 301
+            return_content: false
+          register: test_apache_http_redirect
+          retries: 12
+          delay: 5
+          until: test_apache_http_redirect.status == 301
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache redirect targets this HTTPS vhost
+          ansible.builtin.assert:
+            that:
+              - test_apache_http_redirect.location == 'https://' ~ domain_name ~ '/'
+            fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
+
+        - name: Fetch the Apache HTTPS frontend app shell with a valid certificate
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/"
+            validate_certs: true
+            status_code: 200
+            return_content: true
+          register: test_apache_https_frontend
+          retries: 12
+          delay: 5
+          until: test_apache_https_frontend.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in test_apache_https_frontend.content"
+              - "'flutter_bootstrap.js' in test_apache_https_frontend.content"
+            fail_msg: "The HTTPS frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/flutter_bootstrap.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: test_apache_https_bootstrap
+          retries: 12
+          delay: 5
+          until: test_apache_https_bootstrap.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/main.dart.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: test_apache_https_bundle
+          retries: 12
+          delay: 5
+          until: test_apache_https_bundle.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the HTTPS Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in test_apache_https_bootstrap.content_type"
+              - "'javascript' in test_apache_https_bundle.content_type"
+            fail_msg: "An HTTPS Flutter JavaScript asset resolved to a non-JavaScript response."
+
+        - name: Verify the backend auth route through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/me"
+            validate_certs: true
+            status_code: 401
+            return_content: false
+          register: test_apache_https_backend
+          retries: 12
+          delay: 5
+          until: test_apache_https_backend.status == 401
+          delegate_to: localhost
+          become: false
+
+        - name: Verify backend database access through Apache HTTPS
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/api/v1/auth/login"
+            method: POST
+            validate_certs: true
+            body_format: json
+            body:
+              email: ansible-healthcheck@invalid.example
+              password: invalid-healthcheck-password
+            status_code: 401
+            return_content: false
+          register: test_apache_https_database
+          retries: 12
+          delay: 5
+          until: test_apache_https_database.status == 401
+          delegate_to: localhost
+          become: false
+
+      rescue:
+        - name: Email standalone health-check failure
+          ansible.builtin.import_tasks: tasks/notify-deployment-failure.yml
+
+        - name: Preserve standalone health-check failure status
+          ansible.builtin.fail:
+            msg: >-
+              Health checks failed for {{ environment_name }} at {{ domain_name }}.
+              Failed check: {{ deployment_failure_task }}.
+              Details: {{ deployment_failure_message }}.
+              Review the deployment failure email status.
+      tags:
+        - never
+        - Test

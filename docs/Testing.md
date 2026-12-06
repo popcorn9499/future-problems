@@ -54,7 +54,7 @@ Five classes use `@SpringBootTest` against a real PostgreSQL database: the dashb
 
 Tests clean up after themselves, either with `@Transactional` or with `DashboardTestData`, a shared helper that creates users and listings and deletes them afterwards.
 
-In CI, the database only gets tables for JPA entities (`create-drop`). The dashboard queries use `JdbcTemplate`, so those tests load `ci_ride_agreements_schema.sql` with `@Sql` to create the ride tables if they don't exist.
+In CI, Flyway creates the full schema, including the tables queried through `JdbcTemplate`. The integration tests also load `ci_ride_agreements_schema.sql` with `@Sql`; its `IF NOT EXISTS` statements keep the extra setup safe on an already migrated database.
 
 ## Frontend
 
