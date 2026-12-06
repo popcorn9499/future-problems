@@ -200,6 +200,5 @@ Provides an overview of the user's ride listings and ride agreements.
 - Provides a centralized application interface and navigation structure.
 - Supports navigation between the application's main features.
 - Provides a consistent user experience across application pages.
-lication interface and navigation structure.
 - Supports navigation between the application's main features.
 - Provides a consistent user experience across application pages.
