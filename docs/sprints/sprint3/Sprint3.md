@@ -4,7 +4,7 @@
 
 This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in. 
 
-Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. GoBison now allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
+Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. As it stands, GoBison allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
 
 ## Completed work in sprint 3
 
@@ -67,9 +67,11 @@ Another frontend gap that exists is the fact that our frontend integration cover
 
 One more frontend gap is browser coverage. Our Flutter browser integration tests only run using Chrome, which leaves behaviour on other browsers like Edge or Firefox, untested.
 
-In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. It would be unlikely (but of course, possible) that a user would accept two different requests that fast, and therefore we decided to prioritize adding more tests for other areas in the interest of time.
+In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. It would be unlikely (but of course, possible) that a user would accept two different requests that fast, and therefore we decided to prioritize adding more tests for other areas in the interest of time. We do acknowledge that this behaviour should have been tested.
 
 ### Sprint 2 gaps
+
+The following are the testing gaps that we identified at the end of sprint 2, and whether we addressed them or not.
 
 **Layouts only tested at one size:** This gap was addressed somewhat, as we have a few tests now using different sized screens. The map filter bar wraps on a 440px wide screen, the ride request page's pickup map actions fit at 360x640, and the profile popup opens on a phone-sized screen. However, there are still some pages that are not tested on smaller screen sizes and we know that this is a major gap.
 
@@ -93,7 +95,7 @@ This sprint, we completed a targeted investigation on the ride filter in our map
 
 [See the full performance investigation report here.](performance_investigation.md)
 
-## Security analysis
+## Static analysis
 
 This sprint, our team integrated static analysis tools into our development pipeline. The tools include Flutter analyze and Hyena Dart in the frontend, and PMD static code analyzer in the backend.
 
@@ -101,15 +103,19 @@ This sprint, our team integrated static analysis tools into our development pipe
 
 ## Docker/DockerHub
 
-TODO: link to docker config and published images
+TODO: link to published images
 
-TODO: link to docker documentation
+[Frontend Dockerfile](https://github.com/popcorn9499/future-problems/blob/master/deploy/frontend.Dockerfile)
+
+[Backend Dockerfile](https://github.com/popcorn9499/future-problems/blob/master/deploy/backend.Dockerfile)
+
+For runtime configuration and other details, view our [containterized deployment documentation](https://github.com/popcorn9499/future-problems/blob/master/deploy/backend.Dockerfile).
 
 ## Deployment & CI/CD
 
 [See our live deployment here.](https://gobison.popicraft.net/)
 
-### Test accounts
+Use the following accounts for testing our application:
 
 **Test account 1:**
 - username: test1
@@ -134,17 +140,17 @@ TODO: link to docker documentation
 | Testing documentation  | [Testing.md](../../Testing.md) |
 | Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](Deployment.md) |
 
-
-
-
 ## Feedback & reflection
 
 ### Feedback addressed since sprint 2
+
 The most important piece of feedback we got during our sprint 2 demo, was to prioritize user safety in the next sprint. We agreed with this feedback, and focused on making GoBison safer for users. We added the ability to review people you carpool with, and this review is then on their public profile for other users to see. Users have an overall rating (out of 5 stars) and individual written reviews on their profiles. This means users can now make more informed decisions when choosing who to carpool with. We also added the ability to report users. A user can report anyone they chat with directly from the messages, and they can also report people that they carpool with. The report can then be reviewed by our group.
 
 We also received lots of useful feedback during cross-team testing, and we tried to address as much of it as possible. Their feedback told us many ways to make our app more user friendly, and influenced us to make this a focus for the final sprint. Our reviewers suggested that we let users know how to contact an administrator if they want to reactivate a deleted account, pointed out that when the session expired we did not have an appropriate error message for users, and brought up an issue with our edit profile functionality where updated details were not being saved properly. We addressed all these issues, and believe these fixes improved our app significantly.
 
 ### Final reflection
+
+**Which technical practice had the largest positive impact on project quality?**
 
 The technical practice that had the largest positive impact on our project quality was our pull request review process. We required at least two team members to review every pull request before it could be merged, which helped catch potential bugs, identify design issues, and ensure that changes were understandable to other developers. Having a second reviewer helped the team catch issues the author and first reviewer may have missed. We also established a standardized pull request template requiring contributors to explain the purpose of their changes, list what was modified, provide testing instructions, assess risks, and outline a rollback plan. The checklist also encouraged practices such as updating tests and documentation, checking CI/CD results, and addressing reviewer feedback. This process improved code quality by making changes more transparent and and ensuring that multiple team members understood and evaluated changes before they became part of the shared codebase.
 
@@ -159,5 +165,3 @@ Although not an entire feature in itself, we had also originally hoped to have s
 Another improvement that we unfortunately had to defer, was adding the ability to include end dates in postings. Currently, ride offers and requests are just assumed to repeat indefinitely, at the same times, on the same days. Our group knows this is not ideal, and being able to choose a start and end date for postings would improve user experience. As of right now, users can just cancel their arrangement manually when they no longer want to continue it.
 
 A piece of technical debt that remains is how the dashboard loads agreements. Currently, the dashboard loads every agreement for a user at once. Chat messages are paginated, but the dashboard does not do this. This is fine for our current size, but as the app grows and the longer users are on GoBison, the more this becomes a real problem. The reason this becomes a problem is related to another piece of technical debt present in our project: cancelled arrangements and postings do not expire in any way, and remain in the user's dashboard indefinitely. The dashboard could end up loading a very large amount of arrangements and postings (mostly cancelled) which could become quite slow.
-
-## Final team reflection
