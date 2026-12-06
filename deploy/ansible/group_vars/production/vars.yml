@@ -3,7 +3,7 @@ compose_project_name: gobison-production
 stack_directory: /DockerContainers/gobison/production
 apache_site_name: gobison-production-containers.conf
 domain_name: gobison.popicraft.net
-nginx_host_port: 8081
+nginx_host_port: 8083
 supabase_db_url: "jdbc:postgresql://aws-2-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require"
 apache_tls_certificate_file: /etc/letsencrypt/live/popicraft.net-0001/fullchain.pem
 apache_tls_certificate_key_file: /etc/letsencrypt/live/popicraft.net-0001/privkey.pem
