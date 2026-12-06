@@ -2,13 +2,14 @@
 
 ## Sprint Summary
 
-This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in. 
+This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in.
 
 Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. As it stands, GoBison allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
 
 ## Completed work in sprint 3
 
 ### New features
+
 - request to join other user's postings and approve/decline incoming join requests on your postings
 - report other users in your ride arrangements
 - report users that you've chatted with
@@ -17,6 +18,7 @@ Overall, we managed to complete all of the most important outstanding issues in 
 - view other user's profiles from the dashboard and map
 
 ### Improvements & fixes
+
 - improved map UI making it more user-friendly
 - stopped map page from displaying closed postings
 - dashboard now refreshes data appropriately
@@ -59,7 +61,7 @@ TODO: link to coverage evidence
 
 ### Remaining gaps
 
-There are some testing gaps in our project that we are aware of. 
+There are some testing gaps in our project that we are aware of.
 
 Our frontend integration tests only run against a mock, therefore nothing tests the real frontend against the real backend together. We acknowledge that this is not ideal, but time constraints caused us to prioritize other types of tests.
 
@@ -118,10 +120,12 @@ For runtime configuration and other details, view our [containterized deployment
 Use the following accounts for testing our application:
 
 **Test account 1:**
+
 - username: test1
 - password: Test123!
 
 **Test account2:**
+
 - username: test2
 - password: Test123!
 
@@ -133,10 +137,10 @@ Use the following accounts for testing our application:
 
 | Document | Link |
 | -------- | -------- |
-| README  | [Current README](.../.../../README.md)    |
-| Architecture diagram  | TODO: link to architecture diagram    |
+| README | [Current README](.../.../../README.md) |
+| Architecture diagram | [Architecture](architecture_sprint3.svg) |
 | API documentation  | [Postman API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account) |
-| Local developer setup  | [Flutter frontend documentation](.../../Frontend.md) , [Backend documentation](.../../Backend.md) | 
+| Local developer setup | [Flutter frontend documentation](.../../Frontend.md) , [Backend documentation](.../../Backend.md) |
 | Testing documentation  | [Testing.md](../../Testing.md) |
 | Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](Deployment.md) |
 

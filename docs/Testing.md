@@ -12,7 +12,7 @@ We test in layers. Most tests are fast and don't need a database or a browser, a
 | Controller | One Spring controller with the real security rules, services mocked | Backend |
 | Integration (backend) | Real service and repository code against PostgreSQL | Backend |
 | Widget | Flutter pages rendered with fake services | Frontend |
-| Browser integration | The real app in Chrome against a mock backend: registration, email verification and the ride forms | Frontend
+| Browser integration | The real app in Chrome against a mock backend: registration, email verification and the ride forms | Frontend |
 
 ## Backend
 
