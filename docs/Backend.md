@@ -83,6 +83,10 @@ Base path: `/api/v1`
 
 Request and response bodies are JSON unless stated otherwise. UUID fields use UUID string values. ISO timestamps are serialized as ISO 8601 UTC values. Times use 24-hour `HH:mm` strings. Days use Java `DayOfWeek` names: `MONDAY` through `SUNDAY`.
 
+### Interactive API reference
+
+Use the [GoBison API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/5wjr6s8/create-ride-offer) in Postman to send requests and inspect example responses.
+
 ## Authentication endpoints
 
 | Method | Path | Authentication | Request | Successful response |
@@ -547,7 +551,3 @@ Run backend tests from `backend/`:
 ```
 
 The suite covers authentication, profiles, ride creation/retrieval/updates/cancellation, join requests, dashboard agreements, live chat, reporting, persistence mappings, geocoding, and security.
-
-## API reference
-
-Postman collection: [GoBison API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/5wjr6s8/create-ride-offer)
