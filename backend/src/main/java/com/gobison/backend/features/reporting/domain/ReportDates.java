@@ -8,15 +8,18 @@ public record ReportDates(LocalDate firstDate, LocalDate lastDate, List<String> 
         if (first == null || last == null || weekdays.isEmpty()) {
             return new ReportDates(null, null, List.of());
         }
-        while (!first.isAfter(last) && !weekdays.contains(first.getDayOfWeek().name())) {
-            first = first.plusDays(1);
+        LocalDate start = first;
+        while (!start.isAfter(last) && !weekdays.contains(start.getDayOfWeek().name())) {
+            start = start.plusDays(1);
         }
-        while (!last.isBefore(first) && !weekdays.contains(last.getDayOfWeek().name())) {
-            last = last.minusDays(1);
+        LocalDate end = last;
+        while (!end.isBefore(start) && !weekdays.contains(end.getDayOfWeek().name())) {
+            end = end.minusDays(1);
         }
-        if (first.isAfter(last)) {
+        if (start.isAfter(end)) {
             return new ReportDates(null, null, List.of());
         }
-        return new ReportDates(first, last, weekdays);
+        return new ReportDates(start, end, weekdays);
     }
 }
+
