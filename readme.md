@@ -35,6 +35,8 @@ View the testing unstable application live at:
 
 [Deployment.md](docs/Deployment.md)
 
+[Local Development](docs/Deployment.md#local-development)
+
 ## Sprints
 
 [Sprint 0](docs/sprints/Sprint0.md)
