@@ -7,6 +7,7 @@
 - Java 21+
 - PostgreSQL with Postgis extension
 - Maven Wrapper (included in `backend/mvnw`)
+- Flyway for database schema migrations
 - A Gmail account with an app password for SMTP, or an SMTP-compatible test configuration
 
 ### Local setup
@@ -34,7 +35,26 @@ The backend listens on port `8080` by default. Configure Flyway migrations, JPA,
 | `SUPABASE_DB_PASSWORD` | PostgreSQL password |
 | `MAIL_PASSWORD` | SMTP account/app password |
 
-The database configuration is validated by Flyway and Hibernate. JPA uses `ddl-auto=validate`; database schema changes belong in Flyway migrations.
+The database configuration is validated by Flyway and Hibernate. JPA uses `ddl-auto=validate`; database schema changes belong in Flyway migrations under `backend/src/main/resources/db/migration/`, where each versioned migration is named `V<version>__<description>.sql`.
+
+### Changing the database schema
+
+1. Choose the next unused migration version and create a SQL file in `backend/src/main/resources/db/migration/`. For example, use `V3__add_profile_badges.sql` after `V2__create_ride_join_requests.sql`.
+2. Put only PostgreSQL forward-migration SQL in the file. Update or add tables, columns, indexes, constraints, and other schema objects as needed. Do not edit a migration that has already been applied.
+3. Update the corresponding JPA entities and keep `spring.jpa.hibernate.ddl-auto=validate` in `application.properties`. Hibernate validates the entities against the migrated schema when the application starts.
+4. Start the backend with the configured database credentials. Flyway applies pending migrations automatically before JPA validation.
+
+Example migration:
+
+```sql
+ALTER TABLE users
+    ADD COLUMN profile_badge varchar(50);
+
+CREATE INDEX idx_users_profile_badge
+    ON users(profile_badge);
+```
+
+Test each migration against a PostgreSQL/PostGIS database with the JPA entities. For an existing database, verify the migration and resulting application startup in a test environment before production; `baseline-on-migrate=true` allows Flyway to baseline a non-empty database that has no migration history, so existing schema state must still be checked before relying on a new migration.
 
 ## Authentication and sessions
 
