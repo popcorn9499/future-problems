@@ -212,6 +212,69 @@ void main() {
         });
       });
 
+      group('getUserReviews', () {
+        test('requests the encoded review endpoint and parses the summary', () async {
+          late http.Request capturedRequest;
+          final client = MockClient((request) async {
+            capturedRequest = request;
+            return http.Response(
+              jsonEncode({
+                'averageRating': 4.5,
+                'reviewCount': 2,
+                'canReview': true,
+                'hasReviewed': true,
+                'currentUserRating': 5,
+                'currentUserComment': 'Great ride',
+                'reviews': [
+                  {
+                    'rating': 4,
+                    'comment': 'Kind and punctual',
+                    'createdAt': '2026-12-01T18:20:00Z',
+                  },
+                ],
+              }),
+              200,
+            );
+          });
+
+          final result = await ProfileService(client: client)
+              .getUserReviews(userId: 'ada@myumanitoba.ca');
+
+          expect(capturedRequest.method, 'GET');
+          expect(
+            capturedRequest.url,
+            Uri.parse(
+              '${ApiConfig.baseUrl}/api/v1/users/ada%40myumanitoba.ca/reviews',
+            ),
+          );
+          expect(capturedRequest.headers['accept'], 'application/json');
+          expect(result.averageRating, 4.5);
+          expect(result.reviewCount, 2);
+          expect(result.canReview, isTrue);
+          expect(result.hasReviewed, isTrue);
+          expect(result.currentUserRating, 5);
+          expect(result.currentUserComment, 'Great ride');
+          expect(result.reviews.single.comment, 'Kind and punctual');
+        });
+
+        test('throws when review lookup fails', () async {
+          final service = ProfileService(
+            client: MockClient((_) async => http.Response('Unavailable', 503)),
+          );
+
+          await expectLater(
+            service.getUserReviews(userId: 'ada@myumanitoba.ca'),
+            throwsA(
+              isA<Exception>().having(
+                (error) => error.toString(),
+                'message',
+                contains('Reviews lookup failed (503)'),
+              ),
+            ),
+          );
+        });
+      });
+
       test('throws when review submission fails', () async {
         final service = ProfileService(
           client: MockClient((_) async => http.Response('Server error', 500)),

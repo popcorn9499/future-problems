@@ -43,6 +43,11 @@ class DashboardController extends ChangeNotifier {
     RideReportSubmission report,
   ) => _dashboardService.submitRideReport(agreementId, report);
 
+  Future<void> leaveArrangement(String agreementId) async {
+    await _dashboardService.leaveArrangement(agreementId);
+    await loadAgreements();
+  }
+
   List<RideAgreement> getFilteredAgreements(
     Set<String> selectedDays, {
     TicketFilter kind = TicketFilter.all,
