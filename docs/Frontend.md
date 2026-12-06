@@ -31,8 +31,8 @@
    ```
 
 5. Ensure the backend is running. See [Backend Documentation](Backend.md).
-   For a quick local testing setup, follow the local deployment instructions in
-   [Containerized Deployment](ContainerizedDeployment.md).
+   For a quick local testing setup, follow
+   [Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
 
 6. Run the application:
 
