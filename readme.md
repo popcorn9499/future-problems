@@ -8,7 +8,6 @@ View the application live at:
 View the testing unstable application live at:
 [https://test.gobison.popicraft.net/](https://test.gobison.popicraft.net/)
 
-
 ## Test Status
 
 [![Markdown Linter Status](https://github.com/popcorn9499/future-problems/actions/workflows/markdown-lint.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/markdown-lint.yml/)
