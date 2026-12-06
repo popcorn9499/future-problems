@@ -73,7 +73,7 @@ In the backend, we are missing some concurrency tests. We have these tests for u
 
 **Missing frontend integration tests:** This was addressed, as our frontend integration tests grew from 11 to 30 tests. We do however acknowledge that there is still some missing coverage here (dashboard, map, messages) that should have been addressed.
 
-**Low coverage for ride logic persistence files:** This was addressed, our instruction coverage went from 42% to 62% and our branch coverage went from 17% to 48%. However, it should be noted that there were some new tests added surrounding ride logic to account for new functionality, which may have brought these numbers up. We should still aim for higher coverage in this area.
+**Low coverage for ride logic persistence files:** This was addressed, our instruction coverage went from 42% to 62% (TODO: UPDATE PERCENTAGES) and our branch coverage went from 17% to 48% (TODO: UPDATE PERCENTAGES). However, it should be noted that there were some new tests added surrounding ride logic to account for new functionality, which may have brought these numbers up. We should still aim for higher coverage in this area.
 
 **No performance testing:** This was addressed, as we performed load testing this sprint. See the below section for the approach and results.
 
@@ -127,8 +127,22 @@ For a more detailed look at our project and local developer setup instructions, 
 
 ## Feedback & reflection
 
-TODO: identify significant feedback addressed since sprint 2
+The most important piece of feedback we got during our sprint 2 demo, was to prioritize user safety in the next sprint. We agreed with this feedback, and focused on making GoBison safer for users. We added the ability to review people you carpool with, and this review is then on their public profile for other users to see. Users have an overall rating (out of 5 stars) and individual written reviews on their profiles. This means users can now make more informed decisions when choosing who to carpool with. We also added the ability to report users. A user can report anyone they chat with directly from the messages, and they can also report people that they carpool with. The report can then be reviewed by our group.
+
+We also received lots of useful feedback during cross-team testing, and we tried to address as much of it as possible. Their feedback told us many ways to make our app more user friendly, and influenced us to make this a focus for the final sprint. Our reviewers suggested that we let users know how to contact an administrator if they want to reactivate a deleted account, pointed out that when the session expired we did not have an appropriate error message for users, and brought up an issue with our edit profile functionality where updated details were not being saved properly. We addressed all these issues, and believe these fixes improved our app significantly.
 
 TODO: final reflection
 
-## Known limitations
+## Known limitations & remaining work
+
+Unfortunately we did not get to finish everything we initially wanted to in this project, this includes both improvements and entire features.
+
+There is one feature that we planned out at the very beginning of the project, that we didn't end up having time to implement. Although we did complete all the core features we initially planned, our stretch feature of ride recommendations wasn't able to be included. We had hoped we would be able to implement recommendation functionality, that could be used as an alternative to our map-based browsing system and showed postings tailored to the current user. Although we do believe this would have improved user experience significantly, time did not permit it.
+
+Although not an entire feature in itself, we had also originally hoped to have some kind of visual map route available to users when looking at their ride arrangements, that would tell them where all the stops in their trip would be located. Unfortunately, we had to defer this improvement due to time constraints.
+
+Another improvement that we unfortunately had to defer, was adding the ability to include end dates in postings. Currently, ride offers and requests are just assumed to repeat indefinitely, at the same times, on the same days. Our group knows this is not ideal, and being able to choose a start and end date for postings would improve user experience. As of right now, users can just cancel their arrangement manually when they no longer want to continue it.
+
+A piece of technical debt that remains is how the dashboard loads agreements. Currently, the dashboard loads every agreement for a user at once. Chat messages are paginated, but the dashboard does not do this. This is fine for our current size, but as the app grows and the longer users are on GoBison, the more this becomes a real problem. The reason this becomes a problem is related to another piece of technical debt present in our project: cancelled arrangements and postings do not expire in any way, and remain in the user's dashboard indefinitely. The dashboard could end up loading a very large amount of arrangements and postings (mostly cancelled) which could become quite slow.
+
+## Final team reflection

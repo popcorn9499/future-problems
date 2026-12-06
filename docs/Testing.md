@@ -1,6 +1,6 @@
 # Testing
 
-This is a short summary of how we test GoBison. The backend has about 390 tests in 55 files, the frontend has about 550 tests in 36 files plus 30 integration tests in 5 files. They all run automatically in GitHub Actions on every push and pull request.
+This is a short summary of how we test GoBison. The backend has about 430 tests in 57 files, the frontend has about 550 tests in 36 files plus 30 integration tests in 5 files. They all run automatically in GitHub Actions on every push and pull request.
 
 ## Approach
 
@@ -48,14 +48,14 @@ Instead of testing business logic (the unit tests do that), these tests check th
 
 ### Integration tests
 
-Eight classes use `@SpringBootTest` against a real PostgreSQL database: the dashboard service and repository, `RideRequestParticipantsTest`, `UserRepositoryImplTest`, the email verification service, `JoinRequestIntegrationTest`, `RideReportIntegrationTest`, and `UserReportIntegrationTest`. We don't use H2 or Testcontainers, so the SQL runs on the same engine we deploy on.
+Ten classes use `@SpringBootTest` against a real PostgreSQL database: the dashboard service and repository, `RideRequestParticipantsTest`, `UserRepositoryImplTest`, the email verification service, `JoinRequestIntegrationTest`, `RideReportIntegrationTest`, and `UserReportIntegrationTest`, `RideAgreementRepositoryImplTest`, and `JoinRequestRepositoryImplTest`. We don't use H2 or Testcontainers, so the SQL runs on the same engine we deploy on.
 
 These tests cover the following:
 
 - **Dashboard:** covers email matching with different case and spaces, an unjoined listing, a joined agreement with its drivers and passengers, round-trip legs under one agreement, the creator appearing once, members ordered by name, and no data from other users. It also checks owner cancellation: cancelling a round-trip offer cancels both legs, and cancelling a round-trip request asks for confirmation first, then cancels both legs without deleting the members.
 - **Users:** saving and loading every field, updating, deleting, defaults such as avatar colour, and concurrent creates not overwriting an account.
 - **Ride participants:** an owner alone doesn't count as another participant, and a member on the return leg is detected from either leg.
-- **Join requests:** counting members by role, marking an offer or ride request full (both legs of a round trip, and never reopening an archived offer), checking membership from either leg, listing only the owner's pending requests, and leaving a ride. Leaving removes only that member and reopens a full posting setting the status to open.
+- **Join requests:** `JoinRequestRepositoryImplTest` tests the join request repository one method at a time, `JoinRequestIntegrationTest` tests cross-class feature flows. Covers saving a join request and finding it again by id,/posting, changing a request's status, counting members by role, marking an offer or ride request full (both legs of a round trip, and never reopening an archived offer), checking membership from either leg, listing only the owner's pending requests, and leaving a ride. Leaving removes only that member and reopens a full posting setting the status to open.
 - **Ride reports:** a full request through the real endpoint and database. Passengers can report a driver and drivers can report a passenger. Reports need confirmation, a valid category, and at most 1000 characters. Rides can only be reported after its scheduled time, and can only be reported for occurrences before a cancellation.
 - **Chat reports:** a user can report the other person in a conversation, can optionally attach a ride the two of them share (rides that aren't shared are rejected), retries only create one report, user reporting must be logged in.
 - **Email verification:** the real service with only the mail sender mocked, so no emails are sent.
