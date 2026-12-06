@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1230" height="1150" viewBox="0 0 1230 1150" role="img" aria-labelledby="title description">
+  <title id="title">GoBison Sprint 3 Architecture</title>
+  <desc id="description">The Flutter client exchanges requests with the Spring Boot API and fetches map tiles from OpenStreetMap. The backend uses Supabase PostgreSQL, Gmail SMTP, and Nominatim. Sprint 3 adds join requests, ride arrangement management, user reviews and reports.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#222"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, sans-serif; text-anchor: middle; fill: #171717; }
+    .title { font-size: 44px; font-weight: 700; }
+    .subtitle { font-size: 28px; font-weight: 700; }
+    .section { font-size: 25px; font-weight: 700; }
+    .label { font-size: 20px; font-weight: 700; }
+    .detail { font-size: 17px; }
+    .boundary, .box, .database { fill: #fff; stroke: #222; stroke-width: 1.6; }
+    .arrow, .exchange { fill: none; stroke: #222; stroke-width: 1.6; marker-end: url(#arrow); }
+    .exchange { marker-start: url(#arrow); }
+  </style>
+  <rect width="1230" height="1150" fill="#fff"/>
+
+  <text x="455" y="65" class="title">GoBison</text>
+  <text x="455" y="105" class="subtitle">Sprint 3 Architecture</text>
+
+  <g id="client">
+    <rect x="75" y="136" width="760" height="372" class="boundary"/>
+    <text x="455" y="174" class="section">Client — Flutter / Dart</text>
+    <rect x="170" y="198" width="570" height="143" class="box"/>
+    <text x="455" y="229" class="label">User Interface</text>
+    <text x="455" y="256" class="detail">Login / Registration / Profile</text>
+    <text x="455" y="280" class="detail">Ride Dashboard / Browse Map / Messages</text>
+    <text x="455" y="304" class="detail">Join Requests / Ride Arrangements</text>
+    <text x="455" y="328" class="detail">User Ratings and Reviews / Reporting</text>
+    <path d="M455 341 V375" class="arrow"/>
+    <rect x="170" y="375" width="570" height="105" class="box"/>
+    <text x="455" y="408" class="label">Frontend Services</text>
+    <text x="455" y="436" class="detail">Auth / Profile / Dashboard / Messaging</text>
+    <text x="455" y="460" class="detail">Ride Offers / Ride Requests / Join Requests</text>
+  </g>
+
+  <g id="map-tiles">
+    <path d="M740 266 H951" class="arrow"/>
+    <rect x="951" y="225" width="235" height="82" class="box"/>
+    <text x="1068.5" y="258" class="label">OpenStreetMap</text>
+    <text x="1068.5" y="284" class="detail">Map Tiles</text>
+  </g>
+
+  <path d="M455 508 V553" class="exchange"/>
+
+  <g id="backend" transform="translate(0 -220)">
+    <rect x="75" y="773" width="760" height="441" class="boundary"/>
+    <text x="455" y="811" class="section">Backend — Java / Spring Boot</text>
+    <rect x="105" y="856" width="510" height="64" class="box"/>
+    <text x="360" y="884" class="label">API Layer</text>
+    <text x="360" y="908" class="detail">Controllers / Spring Security</text>
+    <path d="M360 920 V951" class="arrow"/>
+    <rect x="105" y="951" width="510" height="143" class="box"/>
+    <text x="360" y="981" class="label">Application Services</text>
+    <text x="360" y="1007" class="detail">Auth and Email Verification / Profiles</text>
+    <text x="360" y="1031" class="detail">Ride Offers and Requests / Dashboard / Chat</text>
+    <text x="360" y="1055" class="detail">Join Requests / Leave Ride Arrangement</text>
+    <text x="360" y="1079" class="detail">User Reviews / Reporting</text>
+    <path d="M360 1094 V1125" class="arrow"/>
+    <rect x="105" y="1125" width="510" height="65" class="box"/>
+    <text x="360" y="1153" class="label">Persistence Layer</text>
+    <text x="360" y="1177" class="detail">Repositories / JPA</text>
+    <path d="M615 979 H639" class="arrow"/>
+    <rect x="639" y="955" width="170" height="48" class="box"/>
+    <text x="724" y="986" class="label">Email Service</text>
+    <path d="M615 1065 H639" class="arrow"/>
+    <rect x="639" y="1041" width="170" height="48" class="box"/>
+    <text x="724" y="1072" class="label">Geocoding</text>
+  </g>
+
+  <g id="external-services" transform="translate(0 -220)">
+    <path d="M809 979 H951" class="arrow"/>
+    <rect x="951" y="941" width="235" height="76" class="box"/>
+    <text x="1068.5" y="972" class="label">Gmail SMTP</text>
+    <text x="1068.5" y="997" class="detail">Verification Email</text>
+    <path d="M809 1065 H951" class="arrow"/>
+    <rect x="951" y="1027" width="235" height="76" class="box"/>
+    <text x="1068.5" y="1058" class="label">Nominatim</text>
+    <text x="1068.5" y="1083" class="detail">Address Lookup</text>
+  </g>
+
+  <g id="database" transform="translate(0 -220)">
+    <path d="M360 1190 V1255" class="arrow"/>
+    <path d="M221 1274 C221 1263 283 1255 360 1255 S499 1263 499 1274 V1322 C499 1333 437 1341 360 1341 S221 1333 221 1322 Z" class="database"/>
+    <path d="M221 1274 C221 1285 283 1293 360 1293 S499 1285 499 1274" fill="none" stroke="#222" stroke-width="1.6"/>
+    <text x="360" y="1315" class="label">Supabase</text>
+    <text x="360" y="1335" class="detail">PostgreSQL Database</text>
+  </g>
+
+</svg>
