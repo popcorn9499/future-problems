@@ -43,10 +43,10 @@ The repository's main branch is named `master`. Container Deploy currently runs 
 
 ## Members
 
-- Leon Baurer
+- Leon Bauer
 - Sasha Coles
 - Ruitian Fan
 - Kamryn Janke
 - Carina Rook
-- Rebekah Soneye
 - Logan Smith
+- Rebekah Soneye
