@@ -2,9 +2,9 @@
 
 ## Sprint Summary
 
-This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality, polished existing features, and improved test coverage across the project. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in.
+This sprint, our team focused on making GoBison a safer and more user-friendly experience. We also finished up any high-priority missing functionality and polished existing features. Users can now request to join other people's postings, and posters can reject or decline incoming join requests. We also introduced user-safety focused features like reporting other users, leaving reviews for people in your ride arrangements, and the ability to leave arrangements you're in.
 
-Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. As it stands, GoBison allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
+Overall, we managed to complete all of the most important outstanding issues in our project this sprint and believe the app has improved significantly since the previous iteration. As it stands, GoBison allows students to easily find and make carpooling arrangements with their fellow students, offering features such as account creation and verification, making your own ride offers and requests, viewing and joining nearby postings, chatting with other users, leaving ratings and reviews for other carpoolers, viewing and editing profiles, reporting other users, and viewing all of your arrangements and postings in one place.
 
 ## Completed work in sprint 3
 
@@ -40,11 +40,19 @@ The team currently uses a combination of unit, integration, and frontend widget 
 
 See our [testing documentation](../../Testing.md) for more details about our testing approach for GoBison.
 
+**Frontend coverage report:**
+
+![frontend coverage report](frontend_coverage_sprint3.png)
+
+**Backend coverage report:**
+
+![backend coverage report](backend_coverage_sprint3.png)
+
 ### Regression testing
 
 We run the full regression suite on every push and pull request. Changes to
 shared features such as login can affect several workflows, and the full
-suite is practical to run. On commit `0034e15`, the longest workflow took just over 4 minutes.
+suite is practical to run. On commit `1ba44b0`, the longest workflow took just under 6 minutes.
 
 - Backend CI runs Maven tests for the API, services, and database layer, plus PMD static analysis.
   For example, the logout test checks that the old session receives HTTP 401
@@ -57,8 +65,6 @@ suite is practical to run. On commit `0034e15`, the longest workflow took just o
 If a test fails, the developer can find the failed assertion in the GitHub
 Actions log and reproduce it locally. Pushing a fix runs the suite again.
 
-TODO: link to coverage evidence
-
 ### Remaining gaps
 
 There are some testing gaps in our project that we are aware of.
@@ -69,7 +75,7 @@ Another frontend gap that exists is the fact that our frontend integration cover
 
 One more frontend gap is browser coverage. Our Flutter browser integration tests only run using Chrome, which leaves behaviour on other browsers like Edge or Firefox, untested.
 
-In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. It would be unlikely (but of course, possible) that a user would accept two different requests that fast, and therefore we decided to prioritize adding more tests for other areas in the interest of time. We do acknowledge that this behaviour should have been tested.
+In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. We decided to prioritize adding more tests for other areas in the interest of time, but this proved to be a bad decision as our load testing revealed some odd behaviour when multiple join requests are submitted at the same time. We know now that we should have tried to make time to create these tests 
 
 ### Sprint 2 gaps
 
@@ -79,7 +85,7 @@ The following are the testing gaps that we identified at the end of sprint 2, an
 
 **Missing frontend integration tests:** This was addressed, as our frontend integration tests grew from 11 to 30 tests. We do however acknowledge that there is still some missing coverage here (dashboard, map, messages) that should have been addressed.
 
-**Low coverage for ride logic persistence files:** This was addressed, our instruction coverage went from 42% to 62% (TODO: UPDATE PERCENTAGES) and our branch coverage went from 17% to 48% (TODO: UPDATE PERCENTAGES). However, it should be noted that there were some new tests added surrounding ride logic to account for new functionality, which may have brought these numbers up. We should still aim for higher coverage in this area.
+**Low coverage for ride logic persistence files:** This was addressed, our instruction coverage went from 42% to 82% and our branch coverage went from 17% to 56%. However, it should be noted that there were some new tests added surrounding ride logic to account for new functionality, which may have brought these numbers up. We should also still aim for higher coverage in this area, as 56% branch coverage remains low.
 
 **No performance testing:** This was addressed, as we performed load testing this sprint. See the below section for the approach and results.
 
@@ -87,9 +93,11 @@ The following are the testing gaps that we identified at the end of sprint 2, an
 
 ## Load testing
 
-TODO: link to load testing configuration/scripts
+[Load testing report](LoadTesting.md)
 
-TODO: link to final load testing report
+[Load testing .jmx file]([Load Testing Plan](<../../../load testing/GoBison_load_test.jmx>)
+
+[csv file used for creating test users](<../../../load testing/seed_accounts.csv>)
 
 ## Performance investigation
 
@@ -105,7 +113,13 @@ This sprint, our team integrated static analysis tools into our development pipe
 
 ## Docker/DockerHub
 
-TODO: link to published images
+**Published images on DockerHub:**
+
+[Backend on DockerHub](https://hub.docker.com/r/popcorn9499/gobison-backend)
+
+[Frontend on DockerHub](https://hub.docker.com/r/popcorn9499/gobison-frontend)
+
+**Dockerfiles:**
 
 [Frontend Dockerfile](https://github.com/popcorn9499/future-problems/blob/master/deploy/frontend.Dockerfile)
 
@@ -157,6 +171,8 @@ We also received lots of useful feedback during cross-team testing, and we tried
 **Which technical practice had the largest positive impact on project quality?**
 
 The technical practice that had the largest positive impact on our project quality was our pull request review process. We required at least two team members to review every pull request before it could be merged, which helped catch potential bugs, identify design issues, and ensure that changes were understandable to other developers. Having a second reviewer helped the team catch issues the author and first reviewer may have missed. We also established a standardized pull request template requiring contributors to explain the purpose of their changes, list what was modified, provide testing instructions, assess risks, and outline a rollback plan. The checklist also encouraged practices such as updating tests and documentation, checking CI/CD results, and addressing reviewer feedback. This process improved code quality by making changes more transparent and and ensuring that multiple team members understood and evaluated changes before they became part of the shared codebase.
+
+If we started the project again, we would manage database by Flyway at the beginning. We are using this now, but at the start of the project we were manually updating the database schema when changes were needed, which then caused extra changes to our code and tests. Flyway could have automatically applied migration scripts to reduce errors and keep our environments consistent, which would have made things a lot easier for us.
 
 ## Known limitations & remaining work
 
