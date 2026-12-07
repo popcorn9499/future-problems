@@ -10,7 +10,7 @@ The load test used Apache JMeter 5.6.3 on a laptop running Windows 11, sending H
 
 **Client network:** Home Wi-Fi over public internet
 
-**System under test:** GoBison test deployment, https://test.gobison.popicraft.net (port 443, HTTPS)
+**System under test:** [GoBison test deployment](https://test.gobison.popicraft.net) (port 443, HTTPS)
 
 **Test accounts:** 52 pre-created, email-verified accounts named loadtest.# all sharing same test password.
 
@@ -64,15 +64,15 @@ Reading takes up the majority: browsing, profile views, the dashboard and readin
 
 Each rider and driver session follows this sequence, with random choices:
 
-1.	Log in, then load the dashboard and the user's own profile.
-2.	Browse listings 2 to 4 times with a random filter combination: none, city, city and day, or city, day and time.
-3.	View the poster's profile and reviews (35% of browses).
-4.	Message the poster (25% of sessions), join the ride (30%), and withdraw 15% of those joins.
-5.	Post a new ride request (riders) or ride offer (drivers) (40%).
-6.	Accept (65%) or reject (35%) up to two pending join requests on the user's own postings.
-7.	Open the inbox, open a conversation, mark it read and send 1 to 3 messages; load older messages 20% of the time.
-8.	Occasionally review a co-rider (8%), leave a ride arrangement (5%) or edit the profile (5%).
-9.	Log out; 5% of sessions then confirm the old session is rejected (expects 401).
+1. Log in, then load the dashboard and the user's own profile.
+2. Browse listings 2 to 4 times with a random filter combination: none, city, city and day, or city, day and time.
+3. View the poster's profile and reviews (35% of browses).
+4. Message the poster (25% of sessions), join the ride (30%), and withdraw 15% of those joins.
+5. Post a new ride request (riders) or ride offer (drivers) (40%).
+6. Accept (65%) or reject (35%) up to two pending join requests on the user's own postings.
+7. Open the inbox, open a conversation, mark it read and send 1 to 3 messages; load older messages 20% of the time.
+8. Occasionally review a co-rider (8%), leave a ride arrangement (5%) or edit the profile (5%).
+9. Log out; 5% of sessions then confirm the old session is rejected (expects 401).
 
 ## Pacing and think time
 
