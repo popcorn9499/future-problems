@@ -127,7 +127,7 @@ This sprint, our team integrated static analysis tools into our development pipe
 
 [Backend Dockerfile](https://github.com/popcorn9499/future-problems/blob/master/deploy/backend.Dockerfile)
 
-For runtime configuration and other details, view our [containterized deployment documentation](https://github.com/popcorn9499/future-problems/blob/master/deploy/backend.Dockerfile).
+For runtime configuration and other details, view our [containterized deployment documentation](../../ContainerizedDeployment.md).
 
 ## Deployment & CI/CD
 
@@ -147,16 +147,16 @@ Use the following accounts for testing our application:
 
 [Deployment documentation and CD configuration can be seen here.](../../Deployment.md)
 
-[See our CI documentation and configuration here.](.../../Ci.md)
+[See our CI documentation and configuration here.](../../Ci.md)
 
 ## Final documentation
 
 | Document | Link |
 | -------- | -------- |
-| README | [Current README](.../.../../README.md) |
+| README | [Current README](../../../README.md) |
 | Architecture diagram | [Architecture](architecture_sprint3.svg) |
 | API documentation  | [Postman API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account) |
-| Local developer setup | [Flutter frontend documentation](.../../Frontend.md) , [Backend documentation](.../../Backend.md) |
+| Local developer setup | [Flutter frontend documentation](../../Frontend.md) , [Backend documentation](../../Backend.md) |
 | Testing documentation  | [Testing.md](../../Testing.md) |
 | Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](Deployment.md) |
 
