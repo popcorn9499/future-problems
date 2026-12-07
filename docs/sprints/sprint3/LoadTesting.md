@@ -108,11 +108,10 @@ The run completed a total of 2871 requests at 4.81 requests per second, with a 0
 
 A notable bottleneck is the fact that authentication is our slowest operation, with registration taking about 1 second with a p95 of 1292ms. Login had a median of 143ms, with 5 simultaneous logins reaching 1.4 seconds. Additionally, browsing returns every matching listing, so response times could grow with the total number of rides in our system. The 2988ms request was a browse request interestingly.
 
-Some limitations include the fact that the client we used ran JMeter on a laptop over home Wi-Fi, meaning that times included varying internet latency. Since we also used our test deployment, it may not replicate the exact numbers for our production deployment as well. 
+Some limitations include the fact that the client we used ran JMeter on a laptop over home Wi-Fi, meaning that times included varying internet latency. Since we also used our test deployment, it may not replicate the exact numbers for our production deployment as well.
 
 One exceptionally notable observation is that when 5 join requests on a 2-seat offer were accepted at the same instant, 3 succeeded. This is unexpected behaviour that may need to be fixed.
 
 ## Conclusion
 
 GoBison met the course baseline, sustaining 21 concurrent users, rising to 33, at 288 requests per minute, with a 0.73% error rate. Half of all requests completed within 82ms and 95% within 226ms, so typical users would find the app responsive at this load. Performance does not seem to be the limiting factor for us, but concurrency may need to be prioritized. Performance improvements on our browse endpoint which grows with every new listing is important to consider, as well as login latency when many users sign in at once.
-

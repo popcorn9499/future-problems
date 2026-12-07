@@ -75,7 +75,7 @@ Another frontend gap that exists is the fact that our frontend integration cover
 
 One more frontend gap is browser coverage. Our Flutter browser integration tests only run using Chrome, which leaves behaviour on other browsers like Edge or Firefox, untested.
 
-In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. We decided to prioritize adding more tests for other areas in the interest of time, but this proved to be a bad decision as our load testing revealed some odd behaviour when multiple join requests are submitted at the same time. We know now that we should have tried to make time to create these tests 
+In the backend, we are missing some concurrency tests. We have these tests for user creation and the geocoder, but they are missing for join requests. This means behaviour when two join requests are accepted at the same time is untested. We decided to prioritize adding more tests for other areas in the interest of time, but this proved to be a bad decision as our load testing revealed some odd behaviour when multiple join requests are submitted at the same time. We know now that we cannot leave this kind of behaviour untested.
 
 ### Sprint 2 gaps
 
