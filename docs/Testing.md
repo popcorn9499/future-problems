@@ -1,6 +1,6 @@
 # Testing
 
-This is a short summary of how we test GoBison. The backend has about 430 tests in 57 files, the frontend has about 550 tests in 36 files plus 30 integration tests in 5 files. They all run automatically in GitHub Actions on every push and pull request.
+This is a summary of how we test GoBison. The backend has about 456 tests in 59 files, the frontend has about 707 tests in 41 files plus 30 integration tests in 5 files. They all run automatically in GitHub Actions on every push and pull request.
 
 ## Approach
 
@@ -48,21 +48,22 @@ Instead of testing business logic (the unit tests do that), these tests check th
 
 ### Integration tests
 
-Ten classes use `@SpringBootTest` against a real PostgreSQL database: the dashboard service and repository, `RideRequestParticipantsTest`, `UserRepositoryImplTest`, the email verification service, `JoinRequestIntegrationTest`, `RideReportIntegrationTest`, and `UserReportIntegrationTest`, `RideAgreementRepositoryImplTest`, and `JoinRequestRepositoryImplTest`. We don't use H2 or Testcontainers, so the SQL runs on the same engine we deploy on.
+11 classes use `@SpringBootTest` against a real PostgreSQL database: the dashboard service and repository, `RideRequestParticipantsTest`, `UserRepositoryImplTest`, the email verification service, `JoinRequestIntegrationTest`, `RideReportIntegrationTest`, and `UserReportIntegrationTest`, `UserReviewIntegrationTest`,  `RideAgreementRepositoryImplTest`, and `JoinRequestRepositoryImplTest`. We don't use H2 or Testcontainers, so the SQL runs on the same engine we deploy on.
 
 These tests cover the following:
 
 - **Dashboard:** covers email matching with different case and spaces, an unjoined listing, a joined agreement with its drivers and passengers, round-trip legs under one agreement, the creator appearing once, members ordered by name, and no data from other users. It also checks owner cancellation: cancelling a round-trip offer cancels both legs, and cancelling a round-trip request asks for confirmation first, then cancels both legs without deleting the members.
 - **Users:** saving and loading every field, updating, deleting, defaults such as avatar colour, and concurrent creates not overwriting an account.
 - **Ride participants:** an owner alone doesn't count as another participant, and a member on the return leg is detected from either leg.
-- **Join requests:** `JoinRequestRepositoryImplTest` tests the join request repository one method at a time, `JoinRequestIntegrationTest` tests cross-class feature flows. Covers saving a join request and finding it again by id,/posting, changing a request's status, counting members by role, marking an offer or ride request full (both legs of a round trip, and never reopening an archived offer), checking membership from either leg, listing only the owner's pending requests, and leaving a ride. Leaving removes only that member and reopens a full posting setting the status to open.
+- **Join requests:** `JoinRequestRepositoryImplTest` tests the join request repository one method at a time, `JoinRequestIntegrationTest` tests cross-class feature flows. Covers saving a join request and finding it again by id/posting, changing a request's status, counting members by role, marking an offer or ride request full (both legs of a round trip, and never reopening an archived offer), checking membership from either leg, listing only the owner's pending requests, and leaving a ride. Leaving removes only that member and reopens a full posting setting the status to open.
 - **Ride reports:** a full request through the real endpoint and database. Passengers can report a driver and drivers can report a passenger. Reports need confirmation, a valid category, and at most 1000 characters. Rides can only be reported after its scheduled time, and can only be reported for occurrences before a cancellation.
 - **Chat reports:** a user can report the other person in a conversation, can optionally attach a ride the two of them share (rides that aren't shared are rejected), retries only create one report, user reporting must be logged in.
+- **Reviews:** a review can be saved and updated and returns the average rating plus anonymous comments. Clearing a comment keeps the rating in the average but removes it from the comments. Users who never shared a ride agreement can't review each other.
 - **Email verification:** the real service with only the mail sender mocked, so no emails are sent.
 
 Tests clean up after themselves, either with `@Transactional` or with `DashboardTestData`, a shared helper that creates users and listings and deletes them afterwards.
 
-In CI, the database only gets tables for JPA entities (`create-drop`). The dashboard queries use `JdbcTemplate`, so those tests load `ci_ride_agreements_schema.sql` with `@Sql` to create the ride tables if they don't exist.
+In CI, the database only gets tables for JPA entities (`create-drop`). The dashboard queries use `JdbcTemplate`, so those tests load `ci_ride_agreements_schema.sql` with `@Sql` to create the ride tables if they don't exist. In total, 9 classes load `ci_ride_agreements_schema.sql`, and `UserReviewIntegrationTest` loads a reviews schema, `ci_user_reviews_schema.sql`
 
 ## Frontend
 
@@ -79,11 +80,12 @@ By feature:
 
 - **Auth:** registration, login and email verification, validators, and the session gate that decides between login, verification and the app. It also checks that a 401 clears a cached session, and that a server failure offers a retry instead of logging out.
 - **Dashboard:** the filtering and visibility rules, the page layout, the service parsing, and the owner flows for editing and cancelling an offer. It also covers the pending join requests dialog, where an owner accepts or declines requests (the buttons are disabled while one is processing, and a full ride shows a message), and passenger reporting from a profile. Members can also leave an arrangement from the dashboard: it asks for confirmation, refreshes afterwards, and if leaving fails the ride stays visible and an error is shown.
+  - the ride logic behind the page is unit tested separately in `dashboard_ride_actions_test.dart`: grouping round trips, working out which legs the user can edit, checking edit details against the dashboard, and reporting eligibility.
 - **Join requests:** the service posts to the right endpoint for offers and for ride requests, parses the owner's pending list, and surfaces the backend's reason code on accept, decline or failure. The controller turns each error code (already requested, already joined, closed posting, own posting, unverified user and so on) into a good message for the user and blocks a second submission while one is in progress.
 - **Ride offers and requests:** creating each ride type, the forms, and parsing the created-ride summaries from real JSON.
 - **Profile:** viewing, editing and deleting an account, the service that loads a user's review summary, and the profile popup. The popup has a loading state and a retry, offers a message button for other users, and handles ratings/reviews.
 - **Messages:** the inbox, previews and unread counts, opening a chat and sending a message, and reporting a user from a chat.
-- **Map:** the filter controls (ride type, status, days, show offers and requests, clear filters), the ride details shown for offers/requests, and opening a poster's profile.
+- **Map:** loading both offers and requests, parsing rides and their locations, grouping nearby rides into numbered markers, the filter bar plus applying the filters, the ride details sheet and the cluster picker, the error dialog with retry, joining postings, cancelling join requests, and opening a poster's profile.
 - **Core:** app shell navigation, the collapsible sidebar, and session storage.
 
 ### Browser integration tests
