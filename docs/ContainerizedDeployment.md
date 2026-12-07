@@ -28,7 +28,7 @@ Apache owns ports 80/443, certificates, the HTTP-to-HTTPS redirect, and one reve
 - `deploy/compose.db.yaml` starts only a local PostGIS database for developers running the backend and frontend on the host.
 - `deploy/ansible/site.yml` validates inputs, deploys the selected images, manages Apache, and attempts rollback if cutover fails.
 - `deploy/ansible/group_vars/` contains non-secret shared and environment-specific settings. `deploy/ansible/examples/` has Vault variable templates.
-- `.github/workflows/container-deploy.yml` gates image builds on the CI workflows.
+- `.github/workflows/container-deploy.yml` gates image builds on the CI workflows and publishes commit-tagged images to GHCR and Docker Hub.
 
 Docker build context is the repository root, even though the Dockerfiles live in `deploy/`; `COPY` paths are relative to that context. `COPY --from=build` copies generated artifacts between Docker build stages.
 
@@ -177,7 +177,8 @@ On Ubuntu, create or edit the file with `sudo visudo -f /etc/sudoers.d/ansible-d
    ```
 
    Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
-4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
+4. Create Docker Hub repositories named `gobison-backend` and `gobison-frontend` under the publishing account. Add repository Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, using a Docker Hub access token with permission to push to both repositories. The workflow publishes commit-SHA-tagged images to Docker Hub and GHCR; production deployment continues to pull from GHCR.
+5. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
 
 Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the stack, and smoke-tests the Flutter HTML shell, bootstrap script, and compiled JavaScript bundle. It also checks the Apache HTTP-to-HTTPS redirect, certificate, and HTTPS frontend/API routes before completing cutover. The standalone health-check play is tagged `Test` and runs from the Ansible control machine. It validates the redirect target, certificate, Flutter app assets, backend auth route, and database access via a login request with an invalid `.example` account (expected `401`; no data is changed).
 
