@@ -24,16 +24,62 @@ Apache owns ports 80/443, certificates, the HTTP-to-HTTPS redirect, and one reve
 - `deploy/frontend.Dockerfile` builds Flutter web with `API_BASE_URL`, then copies the output into Nginx.
 - `deploy/nginx-frontend.conf` serves static files, supports Flutter client-side routes, and proxies `/api/` to the backend.
 - `deploy/compose.yaml` defines backend, frontend, private networking, and read-only credential mounts.
-- `deploy/compose.local.yaml` overrides the image configuration to build both images from the local repository.
+- `deploy/compose.local.yaml` builds both images from the local repository and adds a local PostGIS database for development.
+- `deploy/compose.db.yaml` starts only a local PostGIS database for developers running the backend and frontend on the host.
 - `deploy/ansible/site.yml` validates inputs, deploys the selected images, manages Apache, and attempts rollback if cutover fails.
 - `deploy/ansible/group_vars/` contains non-secret shared and environment-specific settings. `deploy/ansible/examples/` has Vault variable templates.
-- `.github/workflows/container-deploy.yml` gates image builds on the CI workflows.
+- `.github/workflows/container-deploy.yml` runs on pushes to `dev` and `master`, waits for all required CI workflows on the same commit, then publishes commit-tagged images to GHCR and Docker Hub. This keeps branch-specific deployment badges accurate.
+
+Published images:
+
+- Backend: [Docker Hub](https://hub.docker.com/r/popcorn9499/gobison-backend)
+- Frontend: [Docker Hub](https://hub.docker.com/r/popcorn9499/gobison-frontend)
 
 Docker build context is the repository root, even though the Dockerfiles live in `deploy/`; `COPY` paths are relative to that context. `COPY --from=build` copies generated artifacts between Docker build stages.
 
+## Local development with only a database container
+
+To run the application directly on your machine while using Docker only for PostgreSQL/PostGIS:
+
+1. Copy the sample environment file and create a local database password:
+
+   ```sh
+   cp deploy/.env.local.example deploy/.env.local
+   mkdir -p deploy/secrets
+   printf '%s' 'choose-a-local-password' > deploy/secrets/supabase_db_password
+   chmod 600 deploy/secrets/supabase_db_password
+   ```
+
+   Use your own local password in place of `choose-a-local-password`; do not reuse production credentials.
+2. Start the database container:
+
+   ```sh
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.db.yaml up -d
+   ```
+
+   PostgreSQL is available only on `127.0.0.1:5432` by default. Change `POSTGRES_HOST_PORT` in `deploy/.env.local` if that port is already in use.
+3. Configure the backend's ignored `backend/local.properties` using `backend/local.properties.example`, with:
+
+   ```properties
+   SUPABASE_DB_URL=jdbc:postgresql://localhost:5432/gobison
+   SUPABASE_DB_USERNAME=postgres
+   SUPABASE_DB_PASSWORD=choose-a-local-password
+   ```
+
+   Use the same password written to `deploy/secrets/supabase_db_password`. Start the backend with `cd backend && ./mvnw spring-boot:run`; Flyway creates the schema on its first startup.
+4. Stop the database when finished:
+
+   ```sh
+   docker compose --env-file deploy/.env.local \
+     -f deploy/compose.db.yaml down
+   ```
+
+   The `postgres-dev-data` volume preserves the database. Append `-v` to `down` only when you want to delete that local data.
+
 ## Test locally with Docker Compose
 
-Use a non-production Supabase project. Flyway manages the schema on new databases and Hibernate validates it (`ddl-auto=validate`) afterwards. On startup against a non-empty database, Flyway baselines it instead of running the initial schema migration; confirm its schema is current before connecting.
+The local Compose override starts a PostGIS-enabled PostgreSQL container alongside the backend and frontend. Its data is kept in the `postgres-data` volume. Flyway creates the schema on the first startup, and Hibernate validates it (`ddl-auto=validate`) afterwards.
 
 1. Copy the sample configuration and edit it:
 
@@ -41,7 +87,7 @@ Use a non-production Supabase project. Flyway manages the schema on new database
    cp deploy/.env.local.example deploy/.env.local
    ```
 
-   Set `SUPABASE_DB_URL` to the Supabase session-pooler JDBC URL with SSL enabled, and set `SUPABASE_DB_USERNAME` to the exact username shown by Supabase. Do not put the database password in the URL.
+   The example values connect to the local Compose database (`db:5432/gobison`); keep them for local use. Do not use production/Supabase credentials for this local stack.
 2. Create `deploy/secrets/supabase_db_password` and `deploy/secrets/mail_password`. These are mounted read-only into the backend. On Fedora, Compose applies a private SELinux label (`:Z`). Ensure the files are readable by the container's UID/GID `10001`:
 
    ```sh
@@ -49,7 +95,7 @@ Use a non-production Supabase project. Flyway manages the schema on new database
    sudo chmod 0440 deploy/secrets/supabase_db_password deploy/secrets/mail_password
    ```
 
-   Use a Supabase password for the selected test project and a Gmail App Password for mail. Keep these files private; `.gitignore` excludes `deploy/secrets/` and `deploy/.env.local`.
+   Set `supabase_db_password` to a password for the local PostgreSQL container; it is shared with the database service through the mounted secret. Use a Gmail App Password for mail. Keep these files private; `.gitignore` excludes `deploy/secrets/` and `deploy/.env.local`.
 3. From the repository root, build and start both containers:
 
    ```sh
@@ -75,6 +121,8 @@ Use a non-production Supabase project. Flyway manages the schema on new database
    sudo docker compose --env-file deploy/.env.local \
      -f deploy/compose.yaml -f deploy/compose.local.yaml down
    ```
+
+   This keeps the `postgres-data` volume. To also remove the local database data, append `-v` to the `down` command.
 
 For direct Docker builds instead of Compose, run these from the repository root:
 
@@ -134,7 +182,8 @@ On Ubuntu, create or edit the file with `sudo visudo -f /etc/sudoers.d/ansible-d
    ```
 
    Vault files contain the Supabase username/password, mail password, and read-only GHCR credentials. Never commit unencrypted secrets. The repository ignores `vault.yml`; verify encrypted files begin with `$ANSIBLE_VAULT;` before force-adding them for CI.
-4. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
+4. Create Docker Hub repositories named `gobison-backend` and `gobison-frontend` under the publishing account. Add repository Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, using a Docker Hub access token with permission to push to both repositories. The workflow publishes commit-SHA-tagged images to Docker Hub and GHCR; production deployment continues to pull from GHCR.
+5. Configure GitHub Actions secrets `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `ANSIBLE_VAULT_PASSWORD`. The deployment workflow uses GitHub Environments named `test` and `production`; add secrets there or as repository secrets, and consider required reviewers for production.
 
 Ansible writes the Compose files, environment, and protected password files under each environment's stack directory in `/DockerContainers/gobison/`, pulls exact application images, starts the stack, and smoke-tests the Flutter HTML shell, bootstrap script, and compiled JavaScript bundle. It also checks the Apache HTTP-to-HTTPS redirect, certificate, and HTTPS frontend/API routes before completing cutover. The standalone health-check play is tagged `Test` and runs from the Ansible control machine. It validates the redirect target, certificate, Flutter app assets, backend auth route, and database access via a login request with an invalid `.example` account (expected `401`; no data is changed).
 
