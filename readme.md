@@ -17,8 +17,8 @@ Docker Hub images:
 [![Backend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/backend-ci.yml/)
 [![Frontend Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-ci.yml/)
 [![Frontend Integration Test Status](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-integration.yml/badge.svg)](https://github.com/popcorn9499/future-problems/actions/workflows/flutter-integration.yml/)
-[![Container Deploy (dev)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml/badge.svg?branch=dev)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Adev)
-[![Container Deploy (master)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml/badge.svg?branch=master)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Amaster)
+[![Testing (Dev) Deploy](https://img.shields.io/github/actions/workflow/status/popcorn9499/future-problems/container-deploy.yml?branch=dev&label=Testing%20%28Dev%29%20Deploy)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Adev)
+[![Production (Master) Deploy](https://img.shields.io/github/actions/workflow/status/popcorn9499/future-problems/container-deploy.yml?branch=master&label=Production%20%28Master%29%20Deploy)](https://github.com/popcorn9499/future-problems/actions/workflows/container-deploy.yml?query=branch%3Amaster)
 
 ## Standards/Strategies
 
