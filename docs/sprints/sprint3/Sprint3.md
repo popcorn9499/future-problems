@@ -93,11 +93,13 @@ The following are the testing gaps that we identified at the end of sprint 2, an
 
 ## Load testing
 
+We performed load testing against our completed system this sprint. See the following links for details on our load testing approach, configuration, and findings:
+
 [Load testing report](LoadTesting.md)
 
-[Load testing .jmx file]([Load Testing Plan](<../../../load testing/GoBison_load_test.jmx>)
+[Load testing .jmx file](<../../../load testing/GoBison_load_test.jmx>)
 
-[csv file used for creating test users](<../../../load testing/seed_accounts.csv>)
+[.csv file used for creating test users](<../../../load testing/seed_accounts.csv>)
 
 ## Performance investigation
 
