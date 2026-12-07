@@ -30,7 +30,9 @@
    flutter pub get
    ```
 
-5. Ensure the backend is running. See backend.md
+5. Ensure the backend is running. See [Backend Documentation](Backend.md).
+   For a quick local testing setup, follow
+   [Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
 
 6. Run the application:
 
@@ -198,6 +200,5 @@ Provides an overview of the user's ride listings and ride agreements.
 - Provides a centralized application interface and navigation structure.
 - Supports navigation between the application's main features.
 - Provides a consistent user experience across application pages.
-lication interface and navigation structure.
 - Supports navigation between the application's main features.
 - Provides a consistent user experience across application pages.

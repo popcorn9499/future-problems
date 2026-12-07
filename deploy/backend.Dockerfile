@@ -13,7 +13,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /workspace/target/backend-0.0.1-SNAPSHOT.jar /app/app.jar
-COPY --chown=10001:10001 --chmod=0555 deploy/backend-entrypoint.sh /app/entrypoint.sh
+COPY --chown=10001:10001 deploy/backend-entrypoint.sh /app/entrypoint.sh
+RUN chmod 0555 /app/entrypoint.sh
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

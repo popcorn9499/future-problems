@@ -1,0 +1,53 @@
+email,password,firstName,lastName,purpose
+loadtest.rider01@myumanitoba.ca,LoadTest123!,Rider,01,main load (riders.csv)
+loadtest.rider02@myumanitoba.ca,LoadTest123!,Rider,02,main load (riders.csv)
+loadtest.rider03@myumanitoba.ca,LoadTest123!,Rider,03,main load (riders.csv)
+loadtest.rider04@myumanitoba.ca,LoadTest123!,Rider,04,main load (riders.csv)
+loadtest.rider05@myumanitoba.ca,LoadTest123!,Rider,05,main load (riders.csv)
+loadtest.rider06@myumanitoba.ca,LoadTest123!,Rider,06,main load (riders.csv)
+loadtest.rider07@myumanitoba.ca,LoadTest123!,Rider,07,main load (riders.csv)
+loadtest.rider08@myumanitoba.ca,LoadTest123!,Rider,08,main load (riders.csv)
+loadtest.rider09@myumanitoba.ca,LoadTest123!,Rider,09,main load (riders.csv)
+loadtest.rider10@myumanitoba.ca,LoadTest123!,Rider,10,main load (riders.csv)
+loadtest.rider11@myumanitoba.ca,LoadTest123!,Rider,11,main load (riders.csv)
+loadtest.rider12@myumanitoba.ca,LoadTest123!,Rider,12,main load (riders.csv)
+loadtest.rider13@myumanitoba.ca,LoadTest123!,Rider,13,main load (riders.csv)
+loadtest.rider14@myumanitoba.ca,LoadTest123!,Rider,14,main load (riders.csv)
+loadtest.rider15@myumanitoba.ca,LoadTest123!,Rider,15,main load (riders.csv)
+loadtest.rider16@myumanitoba.ca,LoadTest123!,Rider,16,main load (riders.csv)
+loadtest.rider17@myumanitoba.ca,LoadTest123!,Rider,17,main load (riders.csv)
+loadtest.rider18@myumanitoba.ca,LoadTest123!,Rider,18,main load (riders.csv)
+loadtest.rider19@myumanitoba.ca,LoadTest123!,Rider,19,main load (riders.csv)
+loadtest.rider20@myumanitoba.ca,LoadTest123!,Rider,20,main load (riders.csv)
+loadtest.rider21@myumanitoba.ca,LoadTest123!,Rider,21,main load (riders.csv)
+loadtest.rider22@myumanitoba.ca,LoadTest123!,Rider,22,main load (riders.csv)
+loadtest.rider23@myumanitoba.ca,LoadTest123!,Rider,23,main load (riders.csv)
+loadtest.rider24@myumanitoba.ca,LoadTest123!,Rider,24,main load (riders.csv)
+loadtest.rider25@myumanitoba.ca,LoadTest123!,Rider,25,main load (riders.csv)
+loadtest.rider26@myumanitoba.ca,LoadTest123!,Rider,26,main load (riders.csv)
+loadtest.rider27@myumanitoba.ca,LoadTest123!,Rider,27,main load (riders.csv)
+loadtest.rider28@myumanitoba.ca,LoadTest123!,Rider,28,main load (riders.csv)
+loadtest.rider29@myumanitoba.ca,LoadTest123!,Rider,29,main load (riders.csv)
+loadtest.rider30@myumanitoba.ca,LoadTest123!,Rider,30,main load (riders.csv)
+loadtest.driver01@myumanitoba.ca,LoadTest123!,Driver,01,main load (drivers.csv)
+loadtest.driver02@myumanitoba.ca,LoadTest123!,Driver,02,main load (drivers.csv)
+loadtest.driver03@myumanitoba.ca,LoadTest123!,Driver,03,main load (drivers.csv)
+loadtest.driver04@myumanitoba.ca,LoadTest123!,Driver,04,main load (drivers.csv)
+loadtest.driver05@myumanitoba.ca,LoadTest123!,Driver,05,main load (drivers.csv)
+loadtest.driver06@myumanitoba.ca,LoadTest123!,Driver,06,main load (drivers.csv)
+loadtest.driver07@myumanitoba.ca,LoadTest123!,Driver,07,main load (drivers.csv)
+loadtest.driver08@myumanitoba.ca,LoadTest123!,Driver,08,main load (drivers.csv)
+loadtest.driver09@myumanitoba.ca,LoadTest123!,Driver,09,main load (drivers.csv)
+loadtest.driver10@myumanitoba.ca,LoadTest123!,Driver,10,main load (drivers.csv)
+loadtest.raceowner.a@myumanitoba.ca,LoadTest123!,RaceOwner,A,race test a owner
+loadtest.racejoiner.a1@myumanitoba.ca,LoadTest123!,RaceJoiner,A1,race test a joiner
+loadtest.racejoiner.a2@myumanitoba.ca,LoadTest123!,RaceJoiner,A2,race test a joiner
+loadtest.racejoiner.a3@myumanitoba.ca,LoadTest123!,RaceJoiner,A3,race test a joiner
+loadtest.racejoiner.a4@myumanitoba.ca,LoadTest123!,RaceJoiner,A4,race test a joiner
+loadtest.racejoiner.a5@myumanitoba.ca,LoadTest123!,RaceJoiner,A5,race test a joiner
+loadtest.raceowner.b@myumanitoba.ca,LoadTest123!,RaceOwner,B,race test b owner
+loadtest.racejoiner.b1@myumanitoba.ca,LoadTest123!,RaceJoiner,B1,race test b joiner
+loadtest.racejoiner.b2@myumanitoba.ca,LoadTest123!,RaceJoiner,B2,race test b joiner
+loadtest.racejoiner.b3@myumanitoba.ca,LoadTest123!,RaceJoiner,B3,race test b joiner
+loadtest.racejoiner.b4@myumanitoba.ca,LoadTest123!,RaceJoiner,B4,race test b joiner
+loadtest.racejoiner.b5@myumanitoba.ca,LoadTest123!,RaceJoiner,B5,race test b joiner
