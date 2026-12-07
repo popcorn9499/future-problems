@@ -153,12 +153,12 @@ Use the following accounts for testing our application:
 
 | Document | Link |
 | -------- | -------- |
-| README | [Current README](../../../README.md) |
+| README | [Current README](../../../readme.md) |
 | Architecture diagram | [Architecture](architecture_sprint3.svg) |
 | API documentation  | [Postman API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/mmrfr8n/register-account) |
 | Local developer setup | [Flutter frontend documentation](../../Frontend.md) , [Backend documentation](../../Backend.md) |
 | Testing documentation  | [Testing.md](../../Testing.md) |
-| Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](Deployment.md) |
+| Deployment/configuration documentation  | [ContainerizedDeployment.md](../../ContainerizedDeployment.md), [Deployment.md](../../Deployment.md) |
 
 ## Feedback & reflection
 
