@@ -30,6 +30,11 @@ Apache owns ports 80/443, certificates, the HTTP-to-HTTPS redirect, and one reve
 - `deploy/ansible/group_vars/` contains non-secret shared and environment-specific settings. `deploy/ansible/examples/` has Vault variable templates.
 - `.github/workflows/container-deploy.yml` gates image builds on the CI workflows and publishes commit-tagged images to GHCR and Docker Hub.
 
+Published images:
+
+- Backend: [Docker Hub](https://hub.docker.com/r/popcorn9499/gobison-backend)
+- Frontend: [Docker Hub](https://hub.docker.com/r/popcorn9499/gobison-frontend)
+
 Docker build context is the repository root, even though the Dockerfiles live in `deploy/`; `COPY` paths are relative to that context. `COPY --from=build` copies generated artifacts between Docker build stages.
 
 ## Local development with only a database container
