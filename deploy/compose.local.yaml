@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gobison
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - "${SECRETS_DIR:?set in .env}/supabase_db_password:/run/secrets/postgres_password:ro,Z"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gobison"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    environment:
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+      SUPABASE_DB_URL: jdbc:postgresql://db:5432/gobison
+      SUPABASE_DB_USERNAME: postgres
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+      args:
+        API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
+
+volumes:
+  postgres-data:

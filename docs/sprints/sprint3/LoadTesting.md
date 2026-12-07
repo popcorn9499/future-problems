@@ -12,11 +12,11 @@ The load test used Apache JMeter 5.6.3 on a laptop running Windows 11, sending H
 
 **System under test:** [GoBison test deployment](https://test.gobison.popicraft.net) (port 443, HTTPS)
 
-**Test accounts:** 52 pre-created, email-verified accounts named loadtest.# all sharing same test password.
+**Test accounts:** 52 pre-created, email-verified accounts named loadtest, all sharing same test password.
 
 ## Load test script/configuration
 
-The test is defined in the JMeter file called “GoBison_load_test.jmx” and a CSV file storing the columns for importing the test users into our database called “supabase_users_import.csv”. This folder is stored in the “load testing” folder inside our project.
+The test is defined in the JMeter file called “GoBison_load_test.jmx” and a CSV file storing the columns for importing the test users into our database called “supabase_users_import.csv”. This folder is stored in the “load testing” folder inside our project [here](<../../../load testing>).
 
 The workload simulates riders and drivers using the app as they normally would, plus two scripted concurrency checks, and exercises 26 of the API's 31 endpoints.
 

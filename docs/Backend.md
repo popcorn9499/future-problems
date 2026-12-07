@@ -1,146 +1,82 @@
 # Backend Documentation
 
-## Installation Instructions
+## Installation
 
-Requirements
+### Interactive API reference
+
+Use the [GoBison API documentation](https://www.postman.com/moreaboutrebekah-4859954/gobison/http-request/5wjr6s8/create-ride-offer) in Postman to send requests and inspect example responses. All endpoints listed in the Postman collection are implemented in this project.
+
+### Requirements
 
 - Java 21+
-- Postgres
+- PostgreSQL with Postgis extension
+- Maven Wrapper (included in `backend/mvnw`)
+- Flyway for database schema migrations
+- A Gmail account with an app password for SMTP, or an SMTP-compatible test configuration
 
-Setup
+### Local setup
 
-- Setup local.properties use [local.properties.example](../backend/local.properties.example) as a template
-- run 'java -jar backend.jar'
+For a quick local testing setup, follow
+[Test locally with Docker Compose](ContainerizedDeployment.md#test-locally-with-docker-compose).
 
-### Local.properties Configuration
+1. Create `backend/local.properties` from `backend/local.properties.example`.
+2. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USERNAME`, `SUPABASE_DB_PASSWORD`, and `MAIL_PASSWORD`.
+3. Start the backend:
 
-`SUPABASE_DB_URL` should be the url to the postgres database.
-`SUPABASE_DB_USERNAME` should be the postgres user that can access the database.
-`SUPABASE_DB_PASSWORD` should be the postgres password.
-`MAIL_PASSWORD` should be the password for the mail account
+   ```bash
+   cd backend
+   ./mvnw spring-boot:run
+   ```
+
+The backend listens on port `8080` by default. Configure Flyway migrations, JPA, SMTP, sessions, and CORS in `backend/src/main/resources/application.properties`.
+
+### Local properties
+
+| Property | Purpose |
+| --- | --- |
+| `SUPABASE_DB_URL` | PostgreSQL JDBC URL |
+| `SUPABASE_DB_USERNAME` | PostgreSQL user |
+| `SUPABASE_DB_PASSWORD` | PostgreSQL password |
+| `MAIL_PASSWORD` | SMTP account/app password |
+
+The database configuration is validated by Flyway and Hibernate. JPA uses `ddl-auto=validate`; database schema changes belong in Flyway migrations under `backend/src/main/resources/db/migration/`, where each versioned migration is named `V<version>__<description>.sql`.
+
+### Changing the database schema
+
+1. Choose the next unused migration version and create a SQL file in `backend/src/main/resources/db/migration/`. For example, use `V3__add_profile_badges.sql` after `V2__create_ride_join_requests.sql`.
+2. Put only PostgreSQL forward-migration SQL in the file. Update or add tables, columns, indexes, constraints, and other schema objects as needed. Do not edit a migration that has already been applied.
+3. Update the corresponding JPA entities and keep `spring.jpa.hibernate.ddl-auto=validate` in `application.properties`. Hibernate validates the entities against the migrated schema when the application starts.
+4. Start the backend with the configured database credentials. Flyway applies pending migrations automatically before JPA validation.
+
+Example migration:
+
+```sql
+ALTER TABLE users
+    ADD COLUMN profile_badge varchar(50);
+
+CREATE INDEX idx_users_profile_badge
+    ON users(profile_badge);
+```
+
+Test each migration against a PostgreSQL/PostGIS database with the JPA entities. For an existing database, verify the migration and resulting application startup in a test environment before production; `baseline-on-migrate=true` allows Flyway to baseline a non-empty database that has no migration history, so existing schema state must still be checked before relying on a new migration.
 
 ## Testing
 
-run tests via `./mvnw clean test` or `.\mvnw clean test` depending on if you run the superior Linux or Windows(cough cough more like Windblows)
+Run backend tests from `backend/`:
 
-## Postmap
-
-Has the draft of our api docs [https://moreaboutrebekah-4859954.docs.buildwithfern.com/gobison-api](https://moreaboutrebekah-4859954.docs.buildwithfern.com/gobison-api)
-
-## Core Features
-
-### User
-
-Handles user account and profile information, including:
-
-- Email address
-- First and last name
-- Verified status
-- Password hashing
-
-#### Profile endpoints
-
-Both profile endpoints require an authenticated user. The profile is selected from the current user's session; no user ID is passed in the URL or request body.
-
-| Method | Path | Request | Successful response |
-| --- | --- | --- | --- |
-| GET | `/api/v1/users/me/profile` | — | `200 OK` with the current user's profile |
-| PATCH | `/api/v1/users/me/profile` | JSON body with one or more profile fields | `200 OK` with the updated profile |
-
-**GET profile** returns `userId`, `firstName`, `lastName`, `age`, `dateOfBirth`, `gender`, `description`, and `avatarColor`. `age` is calculated from `dateOfBirth` when one is set; otherwise, it may contain a legacy age value.
-
-**PATCH profile** updates only the fields supplied in the JSON body. Supported fields are `firstName`, `lastName`, `dateOfBirth`, `age` (legacy), `pronouns`, `description`, and `avatarColor`. `dateOfBirth` uses `YYYY-MM-DD`; send `null` to clear it. For example:
-
-```json
-{
-  "firstName": "Logan",
-  "dateOfBirth": "2001-05-12",
-  "pronouns": "she/her",
-  "avatarColor": "#8F00FF"
-}
+```bash
+./mvnw clean test
 ```
 
-The response contains the same profile fields as GET. The API currently returns the stored `pronouns` value under the response field name `gender`. Date of birth is returned only by the authenticated user's own profile endpoint; clients should display the calculated age rather than the full date.
+The suite covers:
 
-Omitted fields remain unchanged. Supplied string fields must not be blank. `dateOfBirth` must indicate an age of at least 15 years. The legacy `age` field cannot be explicitly set to `null`.
-
-| Status | Meaning |
-| --- | --- |
-| `400 Bad Request` | A supplied string field is blank, the date of birth indicates an age under 15, or legacy `age` is explicitly `null` |
-| `401 Unauthorized` | Authentication is missing or the authenticated user cannot be found |
-
-### Auth
-
-Handles email verification as well as registering the user
-
-Passwords are hashed using Spring Security's password encoder.
-
-## Live Chat
-
-The Live Chat API supports creating conversations, listing a user's conversations, retrieving and sending messages, and marking incoming messages as read. All endpoints require an authenticated user. User email addresses are used as participant IDs.
-
-| Method | Path | Request | Successful response |
-| --- | --- | --- | --- |
-| POST | `/api/v1/conversation` | JSON body: `{"participantId":"user@example.com"}` | `201 Created` with `conversationId`, `participants`, and `createdAt` |
-| GET | `/api/v1/conversations` | — | `200 OK` with a `conversations` array |
-| GET | `/api/v1/conversations/{conversationId}/messages` | Optional query parameters: `limit` (default `50`) and `before` (message ID cursor) | `200 OK` with `conversationId`, `messages`, and `pagination` |
-| POST | `/api/v1/conversations/{conversationId}/messages` | JSON body: `{"content":"Hello"}` | `201 Created` with the created message |
-| PATCH | `/api/v1/conversations/{conversationId}/read` | — | `200 OK` with `conversationId`, `markedAsRead`, `messageIds`, and `readAt` |
-
-### Request and response details
-
-- **Create a conversation** (`POST /api/v1/conversation`): `participantId` must be a non-empty email address. The response includes the conversation ID, participant email addresses, and creation timestamp.
-- **List conversations** (`GET /api/v1/conversations`): each item in `conversations` includes `conversationId`, `participant` (`userId`, `firstName`, `lastName`, `avatarColor`), `lastMessage`, `lastMessageAt`, and `unreadCount`.
-- **Get messages** (`GET /api/v1/conversations/{conversationId}/messages`): `limit` must be at least `1`. The optional `before` cursor is a message ID; when provided, the response contains messages older than that message. Each message includes `messageId`, `senderId`, `content`, `sentAt`, and `readAt`. Pagination contains the requested `limit`, `hasMore`, and `nextCursor`; use `nextCursor` as the `before` value to request an older page.
-- **Send a message** (`POST /api/v1/conversations/{conversationId}/messages`): `content` must not be blank. The response includes `messageId`, `conversationId`, `senderId`, `content`, `sentAt`, and `readAt`.
-- **Mark messages as read** (`PATCH /api/v1/conversations/{conversationId}/read`): the conversation ID in the path identifies which conversation to update. The authenticated user determines whose incoming unread messages are marked. The response includes the number and IDs of messages updated, along with `readAt`.
-
-Timestamps are serialized as ISO 8601 UTC timestamps (for example, `2026-11-10T14:30:00Z`). The serialized value may include fractional seconds.
-
-All request bodies use JSON. The `conversationId` in message and read routes is a path parameter, not a request-body field.
-
-### Error responses
-
-| Status | Meaning |
-| --- | --- |
-| `400 Bad Request` | Invalid participant email, blank message content, or a message limit below `1` |
-| `401 Unauthorized` | Authentication is missing or the authenticated user cannot be found |
-| `403 Forbidden` | The authenticated user is not a participant in the conversation |
-| `404 Not Found` | The conversation, message cursor, or requested participant does not exist |
-| `409 Conflict` | A conversation already exists between the participants |
-| `500 Internal Server Error` | A persistence or transaction failure occurred |
-
-Mapped application errors return an empty response body.
-
-### Ride management
-
-The dashboard uses the following endpoints under `/api/v1/rides`.
-Send the session cookie of the verified user who posted the ride.
-Use the UUID of a single leg for `{id}`, including for round trips.
-
-| Method | Path | Successful response |
-| --- | --- | --- |
-| GET | `/requests/{id}` | Details of the selected request leg |
-| GET | `/offers/{id}` | Details of the selected offer leg, including seats and driver preference |
-| PATCH | `/requests/{id}` | Updated one-way request |
-| PATCH | `/requests/{id}/round-trip` | Array containing the updated arrival and departure legs |
-| PATCH | `/offers/{id}` | Updated offer. A round trip includes `arrivalId` and `departureId` |
-| DELETE | `/requests/{id}` or `/offers/{id}` | `204 No Content` |
-
-For PATCH, send the full edit form as JSON. Include `city`, `streetAddress`,
-a nonempty `daysOfWeek` list (for example, `["MONDAY"]`), and the times in
-`HH:mm` format. A one-way ride takes its direction's time. A round trip takes
-both `arrivalTime` and `departureTime`, with departure later than arrival.
-The optional `description` can be cleared. Offers also require an integer
-`passengerNum` from 1 to 9 and a boolean `askingForDrivers`.
-New schedules use Monday through Friday. An edit can keep or remove weekend
-days already saved on a leg. Each leg needs at least one day.
-
-Cancelled rides and rides with another participant return `409` on edit.
-An invalid address returns `422 INVALID_ADDRESS`. A temporary geocoding
-failure returns `503 GEOCODING_UNAVAILABLE`.
-
-When another participant has joined, DELETE returns `409` with
-`{"code":"CONFIRMATION_REQUIRED"}`. After the owner confirms, repeat DELETE
-with `?confirmParticipants=true`. Cancellation sets the status to `CANCELLED`
-on all legs and preserves the ride and membership records.
+- Authentication
+- Profiles
+- Ride creation, retrieval, updates, and cancellation
+- Join requests
+- Dashboard agreements
+- Live chat
+- Reporting
+- Persistence mappings
+- Geocoding
+- Security

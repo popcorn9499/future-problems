@@ -285,6 +285,89 @@ void main() {
     expect(find.text('Ride request cancelled.'), findsOneWidget);
   });
 
+  testWidgets('leaves an arrangement only after confirmation and refreshes', (tester) async {
+    var left = false;
+    var dashboardLoads = 0;
+    final deletes = <Uri>[];
+    final client = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/dashboard/agreements') {
+        dashboardLoads++;
+        return _ok(left
+            ? []
+            : [
+                {
+                  ..._agreement(
+                    id: 42,
+                    listingId: 'offer-42',
+                    createdByCurrentUser: false,
+                    status: 'FULL',
+                  ),
+                  'listingType': 'OFFER',
+                },
+              ]);
+      }
+      if (request.method == 'GET') return http.Response('[]', 200);
+      expect(request.method, 'DELETE');
+      deletes.add(request.url);
+      left = true;
+      return http.Response('', 204);
+    });
+
+    await _pumpPage(tester, client);
+    await tester.pumpAndSettle();
+    final button = find.text('Leave arrangement');
+    expect(button, findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Leave arrangement?'), findsOneWidget);
+    expect(deletes, isEmpty);
+
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(deletes, isEmpty);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave arrangement').last);
+    await tester.pumpAndSettle();
+
+    expect(deletes.single.path, '/api/v1/dashboard/agreements/42/membership');
+    expect(dashboardLoads, 2);
+    expect(find.text('You left the ride arrangement.'), findsOneWidget);
+    expect(button, findsNothing);
+  });
+
+  testWidgets('keeps arrangement visible and reports failure when leaving fails', (tester) async {
+    final client = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/dashboard/agreements') {
+        return _ok([
+          {
+            ..._agreement(id: 24, createdByCurrentUser: false),
+            'listingType': 'REQUEST',
+          },
+        ]);
+      }
+      if (request.method == 'GET') return http.Response('[]', 200);
+      return http.Response('Not a member', 404);
+    });
+
+    await _pumpPage(tester, client);
+    await tester.pumpAndSettle();
+    final button = find.text('Leave arrangement');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave arrangement').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not leave the arrangement. Refresh to check your ride.'), findsOneWidget);
+    expect(button, findsOneWidget);
+    expect(find.text('You left the ride arrangement.'), findsNothing);
+  });
+
   for (final kind in ['offer', 'request']) {
     testWidgets('confirms a single $kind cancellation before sending it', (tester) async {
       var cancelled = false;
@@ -907,7 +990,7 @@ void main() {
 
       for (final label in [
         'All',
-        'Agreements',
+        'Arrangements',
         'Seeking riders',
         'Seeking a driver',
       ]) {
@@ -920,7 +1003,7 @@ void main() {
       await _pumpWith(tester, _mixedAgreements());
 
       expect(_isKindSelected(tester, 'All'), isTrue);
-      expect(_isKindSelected(tester, 'Agreements'), isFalse);
+      expect(_isKindSelected(tester, 'Arrangements'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsOneWidget);
       expect(find.text('Steinbach'), findsOneWidget);
@@ -930,9 +1013,9 @@ void main() {
         (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
 
-      expect(_isKindSelected(tester, 'Agreements'), isTrue);
+      expect(_isKindSelected(tester, 'Arrangements'), isTrue);
       expect(_isKindSelected(tester, 'All'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsNothing);
@@ -966,7 +1049,7 @@ void main() {
     testWidgets('tapping All again shows every ticket', (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
       await _tapKind(tester, 'All');
 
       expect(_isKindSelected(tester, 'All'), isTrue);

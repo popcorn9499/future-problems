@@ -116,6 +116,101 @@ public class RideAgreementRepositoryImpl implements RideAgreementRepository {
     }
 
     @Override
+    @Transactional
+    public boolean removeMember(Long agreementId, String userEmail) {
+        int removed = jdbcTemplate.update(
+                """
+                DELETE FROM ride_agreement_members member
+                USING ride_agreements agreement
+                WHERE member.agreement_id = agreement.agreement_id
+                  AND agreement.agreement_id = ?
+                  AND member.user_email = ?
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM ride_offers offer
+                      WHERE offer.offer_id = agreement.offer_id
+                        AND offer.user_email = member.user_email
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM ride_requests request
+                      WHERE request.request_id = agreement.request_id
+                        AND request.user_email = member.user_email
+                  )
+                """,
+                agreementId,
+                userEmail
+        );
+        return removed > 0;
+    }
+
+    @Override
+    @Transactional
+    public void reopenOfferIfCapacityAvailable(Long agreementId) {
+        jdbcTemplate.update(
+                """
+                UPDATE ride_offers listing
+                SET status = 'OPEN'
+                FROM ride_agreements agreement
+                WHERE agreement.agreement_id = ?
+                  AND agreement.offer_id IS NOT NULL
+                  AND listing.status = 'FULL'
+                  AND (
+                      listing.offer_id = agreement.offer_id
+                      OR (
+                          listing.round_trip_id IS NOT NULL
+                          AND listing.round_trip_id = (
+                              SELECT anchor.round_trip_id
+                              FROM ride_offers anchor
+                              WHERE anchor.offer_id = agreement.offer_id
+                          )
+                      )
+                  )
+                  AND (
+                      SELECT COUNT(*)
+                      FROM ride_agreement_members member
+                      WHERE member.agreement_id = agreement.agreement_id
+                        AND member.role = 'PASSENGER'
+                  ) < listing.passenger_num
+                """,
+                agreementId
+        );
+    }
+
+    @Override
+    @Transactional
+    public void reopenRequestIfCapacityAvailable(Long agreementId) {
+        jdbcTemplate.update(
+                """
+                UPDATE ride_requests listing
+                SET status = 'OPEN'
+                FROM ride_agreements agreement
+                WHERE agreement.agreement_id = ?
+                  AND agreement.request_id IS NOT NULL
+                  AND listing.status = 'FULL'
+                  AND (
+                      listing.request_id = agreement.request_id
+                      OR (
+                          listing.round_trip_id IS NOT NULL
+                          AND listing.round_trip_id = (
+                              SELECT anchor.round_trip_id
+                              FROM ride_requests anchor
+                              WHERE anchor.request_id = agreement.request_id
+                          )
+                      )
+                  )
+                  AND (
+                      SELECT COUNT(*)
+                      FROM ride_agreement_members member
+                      WHERE member.agreement_id = agreement.agreement_id
+                        AND member.role = 'DRIVER'
+                  ) < 1
+                """,
+                agreementId
+        );
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public int countMembers(Long agreementId, String role) {
         Integer count = jdbcTemplate.queryForObject(

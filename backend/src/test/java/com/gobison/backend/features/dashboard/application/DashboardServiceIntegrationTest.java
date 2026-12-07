@@ -4,6 +4,8 @@ import com.gobison.backend.features.dashboard.DashboardTestData;
 import com.gobison.backend.features.dashboard.domain.model.AgreementMember;
 import com.gobison.backend.features.dashboard.domain.model.RideAgreementSummary;
 import com.gobison.backend.features.user.application.DeleteAccountService;
+import com.gobison.backend.features.rides.application.ManageRideOfferService;
+import com.gobison.backend.features.rides.application.ManageRideRequestService;
 import com.gobison.backend.features.user.domain.repository.UserRepository;
 
 import org.junit.jupiter.api.AfterEach;
@@ -14,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
+import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +39,12 @@ class DashboardServiceIntegrationTest {
 
     @Autowired
     private DeleteAccountService deleteAccount;
+
+    @Autowired
+    private ManageRideRequestService manageRideRequestService;
+
+    @Autowired
+    private ManageRideOfferService manageRideOfferService;
 
     @Autowired
     private UserRepository userRepository;
@@ -92,6 +101,62 @@ class DashboardServiceIntegrationTest {
         assertEquals("OPEN", jdbcTemplate.queryForObject(
                 "SELECT status FROM ride_offers WHERE user_email = ?", String.class, passenger));
         assertTrue(service.getAgreementsFor(passenger).stream().anyMatch(item -> offer.equals(item.listingId())));
+    }
+
+    @Test
+    void ownerCancellationRequiresConfirmationAndCancelsBothRequestLegsWithoutDeletingMembers() {
+        String owner = data.createUser("Olive", "Owner");
+        String passenger = data.createUser("Pat", "Passenger");
+        jdbcTemplate.update("UPDATE users SET verified = true WHERE email = ?", owner);
+        UUID roundTripId = UUID.randomUUID();
+        UUID arrival = data.insertRequest(owner, "Steinbach", "ARRIVAL",
+                LocalTime.of(8, 30), null, "OPEN", roundTripId, DayOfWeek.MONDAY);
+        UUID departure = data.insertRequest(owner, "Steinbach", "DEPARTURE",
+                null, LocalTime.of(16, 30), "OPEN", roundTripId, DayOfWeek.MONDAY);
+        long agreementId = data.insertAgreementForRequest(arrival);
+        data.addMember(agreementId, passenger, "DRIVER");
+
+        assertEquals(
+                ManageRideRequestService.CancellationResult.CONFIRMATION_REQUIRED,
+                manageRideRequestService.cancel(owner, arrival, false)
+        );
+        assertEquals(
+                ManageRideRequestService.CancellationResult.CANCELLED,
+                manageRideRequestService.cancel(owner, departure, true)
+        );
+
+        assertEquals(List.of("CANCELLED", "CANCELLED"), jdbcTemplate.queryForList(
+                "SELECT status FROM ride_requests WHERE round_trip_id = ? ORDER BY ride_type",
+                String.class,
+                roundTripId
+        ));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM ride_agreement_members WHERE agreement_id = ? AND user_email = ?",
+                Integer.class,
+                agreementId,
+                passenger
+        ));
+    }
+
+    @Test
+    void ownerCancellationCancelsBothOfferLegs() {
+        String owner = data.createUser("Olive", "Owner");
+        jdbcTemplate.update("UPDATE users SET verified = true WHERE email = ?", owner);
+        UUID roundTripId = UUID.randomUUID();
+        UUID arrival = data.insertOffer(owner, "Steinbach", "ARRIVAL",
+                LocalTime.of(8, 30), null, "OPEN", roundTripId, DayOfWeek.MONDAY);
+        UUID departure = data.insertOffer(owner, "Steinbach", "DEPARTURE",
+                null, LocalTime.of(16, 30), "OPEN", roundTripId, DayOfWeek.MONDAY);
+
+        assertEquals(
+                com.gobison.backend.features.rides.domain.repository.RideOfferRepository.CancellationResult.CANCELLED,
+                manageRideOfferService.cancel(owner, departure, false)
+        );
+        assertEquals(List.of("CANCELLED", "CANCELLED"), jdbcTemplate.queryForList(
+                "SELECT status FROM ride_offers WHERE round_trip_id = ? ORDER BY ride_type",
+                String.class,
+                roundTripId
+        ));
     }
 
     @Test

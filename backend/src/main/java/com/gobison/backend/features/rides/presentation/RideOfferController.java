@@ -100,14 +100,14 @@ public class RideOfferController {
         List<RideOfferResponse> responseLegs = new ArrayList<>();
 
         for (RideOffer single : singleLegs) {
-            responseLegs.add(RideOfferResponse.from(
+            responseLegs.add(RideOfferResponse.forListing(
                     List.of(single),
                     RidePosterResponse.from(owners.get(single.getUserId())),
                     joinStatusFor(List.of(single), joinStatuses)));
         }
 
         for (List<RideOffer> group : roundTripGroups.values()) {
-            responseLegs.add(RideOfferResponse.from(
+            responseLegs.add(RideOfferResponse.forListing(
                     group,
                     RidePosterResponse.from(owners.get(group.getFirst().getUserId())),
                     joinStatusFor(group, joinStatuses)));

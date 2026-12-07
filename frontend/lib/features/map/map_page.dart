@@ -27,12 +27,6 @@ import '../join_rides/join_request_service.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
-/// Location privacy mode.
-/// true  = pins are replaced by circles whose center is shifted by a random
-///         (but stable) offset, so the exact location is hidden.
-/// false = exact pins are shown.
-const bool kHideExactLocations = true;
-
 typedef _MapLoadError = ({String source, String detail, bool sessionExpired});
 
 enum _ListingView { all, requests, offers }
@@ -74,10 +68,8 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
   // Grouping: markers closer than this on screen are merged into one
   static const double _clusterRadiusPx = 48;
 
-  // Privacy circles: radius covers the real point even after the offset
+  // Radius of the pickup area around the approximate point from the API.
   static const double _privacyRadiusMeters = 500;
-  static const double _minJitterMeters = 100;
-  static const double _maxJitterMeters = 400;
   static const double _minCircleDiameterPx = 28;
   static const double _maxCircleDiameterPx = 400;
 
@@ -1256,21 +1248,6 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     }
   }
 
-  /// Helper to build a hover-reactive Marker
-  Marker _buildPinMarker({
-    required LatLng point,
-    required MaterialColor color,
-    required VoidCallback onTap,
-  }) {
-    return Marker(
-      point: point,
-      width: 60,
-      height: 60,
-      alignment: Alignment.center,
-      child: _HoverableMapPin(color: color, onTap: onTap),
-    );
-  }
-
   // ===================== Privacy + grouping helpers =====================
 
   Widget _buildRideSchedule(
@@ -1465,43 +1442,6 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     );
   }
 
-  /// Small string hash that gives the same value on every run and platform
-  static int _stableHash(String s) {
-    int h = 17;
-    for (final c in s.codeUnits) {
-      h = (h * 31 + c) & 0x3fffffff;
-    }
-    return h;
-  }
-
-  /// Where the marker is drawn. In privacy mode it's shifted 100–400 m in a
-  /// random direction. The offset is seeded by the ride's ID so it stays the
-  /// same between reloads (otherwise averaging reloads would reveal the spot).
-  LatLng _displayPointFor(MapRideItem item) {
-    if (!kHideExactLocations) return item.point;
-
-    final id =
-        (item.details['requestId'] ??
-                item.details['offerId'] ??
-                '${item.point.latitude},${item.point.longitude}')
-            .toString();
-    final rng = math.Random(_stableHash('${item.isOffer}:$id'));
-
-    final distance =
-        _minJitterMeters +
-        rng.nextDouble() * (_maxJitterMeters - _minJitterMeters);
-    final angle = rng.nextDouble() * 2 * math.pi;
-
-    const metersPerDegreeLat = 111320.0;
-    final dLat = distance * math.cos(angle) / metersPerDegreeLat;
-    final dLng =
-        distance *
-        math.sin(angle) /
-        (metersPerDegreeLat * math.cos(item.point.latitude * math.pi / 180));
-
-    return LatLng(item.point.latitude + dLat, item.point.longitude + dLng);
-  }
-
   /// Circle size on screen for the privacy radius at the current zoom
   double _circleDiameterPx(LatLng at) {
     final metersPerPixel =
@@ -1530,11 +1470,12 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     final clusters = <_RideCluster>[];
 
     for (final item in _rideItems) {
-      final point = _displayPointFor(item);
+      final point = item.point;
       final px = _project(point, _currentZoom);
-      final threshold = kHideExactLocations
-          ? math.max(_clusterRadiusPx, _circleDiameterPx(point) * 0.75)
-          : _clusterRadiusPx;
+      final threshold = math.max(
+        _clusterRadiusPx,
+        _circleDiameterPx(point) * 0.75,
+      );
 
       _RideCluster? target;
       for (final c in clusters) {
@@ -1553,7 +1494,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
     return clusters;
   }
 
-  /// Builds every marker on the map: single pins/circles or grouped ones
+  /// Builds pickup area markers for individual rides and clusters.
   List<Marker> _buildMarkers() {
     final markers = <Marker>[];
 
@@ -1561,30 +1502,20 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
       if (cluster.items.length == 1) {
         final item = cluster.items.first;
         final color = _colorFor(item);
-        if (kHideExactLocations) {
-          final d = _circleDiameterPx(cluster.center);
-          markers.add(
-            Marker(
-              point: cluster.center,
-              width: d,
-              height: d,
-              alignment: Alignment.center,
-              child: _HoverableMapCircle(
-                color: color,
-                diameter: d,
-                onTap: () => _openDetails(item),
-              ),
-            ),
-          );
-        } else {
-          markers.add(
-            _buildPinMarker(
-              point: cluster.center,
+        final d = _circleDiameterPx(cluster.center);
+        markers.add(
+          Marker(
+            point: cluster.center,
+            width: d,
+            height: d,
+            alignment: Alignment.center,
+            child: _HoverableMapCircle(
               color: color,
+              diameter: d,
               onTap: () => _openDetails(item),
             ),
-          );
-        }
+          ),
+        );
       } else {
         markers.add(_buildClusterMarker(cluster));
       }
@@ -1600,9 +1531,7 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
         ? Colors.blue
         : Colors.purple;
 
-    final double bodySize = kHideExactLocations
-        ? math.max(_circleDiameterPx(cluster.center), 40)
-        : 56;
+    final double bodySize = math.max(_circleDiameterPx(cluster.center), 40);
     const double badgeSpace = _ClusterMarker.badgeHeight + 2;
 
     return Marker(
@@ -1614,7 +1543,6 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
       child: _ClusterMarker(
         color: color,
         count: cluster.items.length,
-        isCircle: kHideExactLocations,
         bodySize: bodySize,
         onTap: () => _showClusterPicker(cluster),
       ),
@@ -1867,8 +1795,8 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
                             initialCenter: _mapCenter,
                             initialZoom: 9.0,
                             minZoom: 5.0,
-                            // Privacy mode caps zoom so circles stay a sensible size
-                            maxZoom: kHideExactLocations ? 14.0 : 18.0,
+                            // Cap zoom so pickup areas stay a sensible size.
+                            maxZoom: 14.0,
                             // Re-group markers whenever the zoom changes
                             // The map can report position changes while it is
                             // still laying out (e.g. when the camera constraint
@@ -1952,72 +1880,6 @@ class _CarpoolMultiSourceMapPageState extends State<CarpoolMultiSourceMapPage> {
   }
 }
 
-/// Interactive map pin that enlarges and boldens when hovered
-class _HoverableMapPin extends StatefulWidget {
-  final MaterialColor color;
-  final VoidCallback onTap;
-
-  const _HoverableMapPin({required this.color, required this.onTap});
-
-  @override
-  State<_HoverableMapPin> createState() => _HoverableMapPinState();
-}
-
-class _HoverableMapPinState extends State<_HoverableMapPin> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _isHovered ? 1.25 : 1.0,
-          alignment: Alignment.center,
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutBack,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _isHovered ? Colors.white : Colors.transparent,
-              border: _isHovered
-                  ? Border.all(color: widget.color.shade800, width: 2.5)
-                  : null,
-              boxShadow: _isHovered
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Icon(
-              Icons.location_pin,
-              color: _isHovered ? widget.color.shade800 : widget.color,
-              size: 38,
-              shadows: _isHovered
-                  ? [
-                      Shadow(
-                        color: widget.color.shade900.withValues(alpha: 0.4),
-                        blurRadius: 4,
-                      ),
-                    ]
-                  : null,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A group of rides that are too close together to show separately
 class _RideCluster {
   _RideCluster(MapRideItem item, LatLng point, math.Point<double> px) {
@@ -2044,7 +1906,7 @@ class _RideCluster {
   bool get allRequests => items.every((i) => !i.isOffer);
 }
 
-/// Privacy-mode marker: a translucent circle instead of a pin
+/// Interactive pickup area marker.
 class _HoverableMapCircle extends StatefulWidget {
   const _HoverableMapCircle({
     required this.color,
@@ -2095,12 +1957,11 @@ class _HoverableMapCircleState extends State<_HoverableMapCircle> {
   }
 }
 
-/// Grouped ("super") marker: stacked pin or double-ring circle with a count
+/// Double-ring pickup area marker with a ride count.
 class _ClusterMarker extends StatefulWidget {
   const _ClusterMarker({
     required this.color,
     required this.count,
-    required this.isCircle,
     required this.bodySize,
     required this.onTap,
   });
@@ -2109,7 +1970,6 @@ class _ClusterMarker extends StatefulWidget {
 
   final MaterialColor color;
   final int count;
-  final bool isCircle;
   final double bodySize;
   final VoidCallback onTap;
 
@@ -2140,38 +2000,6 @@ class _ClusterMarkerState extends State<_ClusterMarker> {
     );
   }
 
-  Widget _buildPinBody() {
-    // Two overlapping pins so it reads as "several rides"
-    return SizedBox(
-      width: widget.bodySize,
-      height: widget.bodySize,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Transform.translate(
-            offset: const Offset(7, -4),
-            child: Icon(
-              Icons.location_pin,
-              size: 40,
-              color: widget.color.shade200,
-            ),
-          ),
-          Icon(
-            Icons.location_pin,
-            size: 46,
-            color: widget.color.shade800,
-            shadows: [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 4,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
@@ -2190,7 +2018,7 @@ class _ClusterMarkerState extends State<_ClusterMarker> {
             children: [
               // Fill the whole marker so the badge sits above the body
               const SizedBox.expand(),
-              widget.isCircle ? _buildCircleBody() : _buildPinBody(),
+              _buildCircleBody(),
               // Count badge above the body
               Positioned(
                 top: 0,

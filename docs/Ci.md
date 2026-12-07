@@ -71,10 +71,10 @@ The workflow runs on pushes and when pull requests are opened, reopened, or upda
 
 The workflow runs on `ubuntu-latest` and uses Temurin Java `21`.
 
-It starts a temporary PostgreSQL `17` database for testing.
+It starts a temporary PostgreSQL `17` database with PostGIS for testing.
 The backend connects to this database using environment variables.
 
-Hibernate uses `create-drop` to create tables when the application starts and drop them when it shuts down.
+Flyway applies the initial schema migration when the database is empty, and Hibernate validates the resulting schema. The test job does not drop the schema on shutdown.
 
 ### Backend Checks
 
