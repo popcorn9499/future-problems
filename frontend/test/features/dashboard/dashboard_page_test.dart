@@ -12,6 +12,8 @@ import 'package:gobison/features/ride_request/ride_request_service.dart';
 import 'package:gobison/features/ride_offer/ride_offer_service.dart';
 import 'package:gobison/features/dashboard/dashboard_service.dart';
 import 'package:gobison/features/dashboard/presentation/dashboard_page.dart';
+import 'package:gobison/features/join_rides/join_request_service.dart';
+import 'fake_join_request_service.dart';
 
 const _currentUser = User(
   id: 'jankek@myumanitoba.ca',
@@ -122,12 +124,13 @@ http.Response _ok(List<Map<String, dynamic>> body) =>
 
 Future<void> _pumpPage(
   WidgetTester tester,
-  MockClient client,
-) async {
+  MockClient client, {
+  JoinRequestService? joinRequestService,
+}) async {
   tester.view.physicalSize = const Size(1000, 2400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-
+ 
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -135,9 +138,8 @@ Future<void> _pumpPage(
           user: _currentUser,
           rideRequestService: RideRequestService(client: client),
           rideOfferService: RideOfferService(client: client),
-          dashboardService: DashboardService(
-            client: client,
-          ),
+          dashboardService: DashboardService(client: client),
+          joinRequestService: joinRequestService,
         ),
       ),
     ),
@@ -281,6 +283,89 @@ void main() {
     expect(deletes.map((uri) => uri.queryParameters['confirmParticipants']), ['true']);
     expect(button, findsNothing);
     expect(find.text('Ride request cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('leaves an arrangement only after confirmation and refreshes', (tester) async {
+    var left = false;
+    var dashboardLoads = 0;
+    final deletes = <Uri>[];
+    final client = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/dashboard/agreements') {
+        dashboardLoads++;
+        return _ok(left
+            ? []
+            : [
+                {
+                  ..._agreement(
+                    id: 42,
+                    listingId: 'offer-42',
+                    createdByCurrentUser: false,
+                    status: 'FULL',
+                  ),
+                  'listingType': 'OFFER',
+                },
+              ]);
+      }
+      if (request.method == 'GET') return http.Response('[]', 200);
+      expect(request.method, 'DELETE');
+      deletes.add(request.url);
+      left = true;
+      return http.Response('', 204);
+    });
+
+    await _pumpPage(tester, client);
+    await tester.pumpAndSettle();
+    final button = find.text('Leave arrangement');
+    expect(button, findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Leave arrangement?'), findsOneWidget);
+    expect(deletes, isEmpty);
+
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(deletes, isEmpty);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave arrangement').last);
+    await tester.pumpAndSettle();
+
+    expect(deletes.single.path, '/api/v1/dashboard/agreements/42/membership');
+    expect(dashboardLoads, 2);
+    expect(find.text('You left the ride arrangement.'), findsOneWidget);
+    expect(button, findsNothing);
+  });
+
+  testWidgets('keeps arrangement visible and reports failure when leaving fails', (tester) async {
+    final client = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/dashboard/agreements') {
+        return _ok([
+          {
+            ..._agreement(id: 24, createdByCurrentUser: false),
+            'listingType': 'REQUEST',
+          },
+        ]);
+      }
+      if (request.method == 'GET') return http.Response('[]', 200);
+      return http.Response('Not a member', 404);
+    });
+
+    await _pumpPage(tester, client);
+    await tester.pumpAndSettle();
+    final button = find.text('Leave arrangement');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave arrangement').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not leave the arrangement. Refresh to check your ride.'), findsOneWidget);
+    expect(button, findsOneWidget);
+    expect(find.text('You left the ride arrangement.'), findsNothing);
   });
 
   for (final kind in ['offer', 'request']) {
@@ -905,7 +990,7 @@ void main() {
 
       for (final label in [
         'All',
-        'Agreements',
+        'Arrangements',
         'Seeking riders',
         'Seeking a driver',
       ]) {
@@ -918,7 +1003,7 @@ void main() {
       await _pumpWith(tester, _mixedAgreements());
 
       expect(_isKindSelected(tester, 'All'), isTrue);
-      expect(_isKindSelected(tester, 'Agreements'), isFalse);
+      expect(_isKindSelected(tester, 'Arrangements'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsOneWidget);
       expect(find.text('Steinbach'), findsOneWidget);
@@ -928,9 +1013,9 @@ void main() {
         (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
 
-      expect(_isKindSelected(tester, 'Agreements'), isTrue);
+      expect(_isKindSelected(tester, 'Arrangements'), isTrue);
       expect(_isKindSelected(tester, 'All'), isFalse);
       expect(find.text('Morris'), findsOneWidget);
       expect(find.text('Winnipeg'), findsNothing);
@@ -964,7 +1049,7 @@ void main() {
     testWidgets('tapping All again shows every ticket', (tester) async {
       await _pumpWith(tester, _mixedAgreements());
 
-      await _tapKind(tester, 'Agreements');
+      await _tapKind(tester, 'Arrangements');
       await _tapKind(tester, 'All');
 
       expect(_isKindSelected(tester, 'All'), isTrue);
@@ -1009,6 +1094,83 @@ void main() {
 
       expect(find.text('Nothing here yet'), findsOneWidget);
       expect(find.byType(ChoiceChip), findsNothing);
+    });
+  });
+
+  group('join requests', () {
+    Map<String, dynamic> ownOffer({required bool mine}) => {
+          ..._agreement(
+            id: null,
+            listingId: 'my-offer',
+            createdByCurrentUser: mine,
+            drivers: [_member('jankek@myumanitoba.ca', 'Kamryn', 'Janke')],
+            passengers: [],
+          ),
+          'listingType': 'OFFER',
+        };
+ 
+    Future<FakeJoinRequestService> pumpWithPending(
+      WidgetTester tester, {
+      required bool mine,
+      bool hasPending = true,
+    }) async {
+      final joins = FakeJoinRequestService()
+        ..onFetchPending = () async => hasPending
+            ? [
+                pendingRequest(
+                  joinId: 1,
+                  offerId: 'my-offer',
+                  userEmail: 'sam@myumanitoba.ca',
+                ),
+              ]
+            : [];
+      await _pumpPage(
+        tester,
+        MockClient((_) async => _ok([ownOffer(mine: mine)])),
+        joinRequestService: joins,
+      );
+      await tester.pumpAndSettle();
+      return joins;
+    }
+ 
+    testWidgets('an owner sees how many people have asked to join',
+        (tester) async {
+      await pumpWithPending(tester, mine: true);
+ 
+      expect(find.text('View join requests (1)'), findsOneWidget);
+    });
+ 
+    testWidgets('the button opens the dialog with those requests',
+        (tester) async {
+      await pumpWithPending(tester, mine: true);
+ 
+      final button = find.text('View join requests (1)');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+ 
+      expect(find.text('Pending join requests'), findsOneWidget);
+      expect(find.text('sam@myumanitoba.ca'), findsOneWidget);
+    });
+ 
+    testWidgets('no button when nobody has asked', (tester) async {
+      await pumpWithPending(tester, mine: true, hasPending: false);
+ 
+      expect(find.textContaining('View join requests'), findsNothing);
+    });
+ 
+    testWidgets('no button on a posting the user did not create',
+        (tester) async {
+      await pumpWithPending(tester, mine: false);
+ 
+      expect(find.textContaining('View join requests'), findsNothing);
+    });
+ 
+    testWidgets('loads the pending requests when the page opens',
+        (tester) async {
+      final joins = await pumpWithPending(tester, mine: true);
+ 
+      expect(joins.fetchCount, 1);
     });
   });
 }

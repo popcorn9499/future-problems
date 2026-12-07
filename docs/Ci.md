@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD024 -->
 # Continuous Integration
 
 ## Flutter CI
@@ -6,32 +7,50 @@ The workflow is defined in [flutter-ci.yml](../.github/workflows/flutter-ci.yml)
 
 It checks the Flutter application in `gobison/`.
 
-## Triggers
+### Triggers
 
 The workflow runs on every push and when a pull request is opened, reopened, or updated.
 
 Push checks provide early feedback. Pull request checks help the team review changes before merging.
 
-## Environment
+### Environment
 
 The workflow runs on `ubuntu-latest` and uses Flutter `3.47.7` from the stable channel.
 
-## Flutter Checks
+### Flutter Checks
+
+The workflow contains two jobs:
+
+#### Static analysis
 
 1. Install dependencies with `flutter pub get`.
-2. Analyze code with `flutter analyze --no-fatal-infos`.
-3. Run tests and collect coverage with `flutter test --coverage`.
-4. Generate an HTML coverage report and upload the coverage files.
+2. Generate an HTML static analysis report using Hyena Dart.
+3. Run Flutter's built-in analyzer with `flutter analyze --no-fatal-infos`.
+4. Upload the Hyena Dart HTML report.
 
-## Analyzer policy
+Hyena Dart and Flutter Analyzer are separate analysis tools. The uploaded HTML report contains Hyena Dart findings, while Flutter Analyzer findings are available in the GitHub Actions job logs.
+
+#### Testing and coverage
+
+1. Install dependencies with `flutter pub get`.
+2. Run tests and collect coverage with `flutter test --coverage`.
+3. Generate an HTML coverage report and upload the coverage files.
+
+### Flutter analyzer policy
+
+Hyena Dart just generates an additional report, its findings are not configured as a CI quality gate.
+
+Flutter Analyzer uses the Flutter recommended lints ruleset provided by the flutter_lints package, along with additional project-specific lint rules configured in analysis_options.yaml.
 
 Info-level findings remain visible in the CI logs but do not fail the workflow. Warnings and errors still cause the analysis step to fail.
 
 This allows the team to address existing style suggestions separately while keeping checks for warnings and errors active.
 
-## Flutter Results
+### Flutter Results
 
 Open the repository's Actions tab and select a Flutter CI run. Select the `flutter-check` job to view the logs for each step.
+
+To view Hyena Dart findings, download the `flutter-static-analysis-report` artifact and extract the ZIP file. Open `analysis-report.html` in a browser.
 
 For a successful run, download the `flutter-coverage` artifact and extract the ZIP file. Open `html/index.html` in a browser to view the coverage report.
 
@@ -42,8 +61,11 @@ It does not prove that the code is correct or that every scenario has been teste
 
 The workflow is defined in [backend-ci.yml](../.github/workflows/backend-ci.yml).
 
-It builds and tests the Java backend in `backend/`.
-It runs on pushes and when pull requests are opened, reopened, or updated.
+It builds, analyzes, and tests the Java backend in `backend/`.
+
+### Triggers
+
+The workflow runs on pushes and when pull requests are opened, reopened, or updated.
 
 ### Test environment
 
@@ -56,15 +78,25 @@ Flyway applies the initial schema migration when the database is empty, and Hibe
 
 ### Backend Checks
 
-1. Build and test the backend with `bash ./mvnw --batch-mode verify`.
-2. Collect coverage with JaCoCo and generate reports during the `verify` phase.
-3. Upload test reports from `backend/target/surefire-reports/`, even if tests fail.
-4. Upload coverage reports from `backend/target/site/jacoco/` after a successful build.
+1. Run PMD static analysis using `./mvnw -B clean site`.
+2. Upload the generated PMD analysis reports.
+3. Build and test the backend with `bash ./mvnw --batch-mode verify`.
+4. Collect coverage with JaCoCo and generate reports during the `verify` phase.
+5. Upload test reports from `backend/target/surefire-reports/`, even if tests fail.
+6. Upload coverage reports from `backend/target/site/jacoco/` after a successful build.
+
+### Backend analyzer policy
+
+PMD generates static analysis reports using seven configured rule categories: Best Practices, Code Style, Design, Error Prone, Multithreading, Performance, and Security.
+
+PMD findings are reported for developer review but do not currently act as a build-failing quality gate.
 
 ### Backend Results
 
 Open the repository's Actions tab and select a Backend CI run.
 Select the `backend-check` job to view the logs for each step.
+
+To view PMD static analysis findings, download the `pmd-analysis-report` artifact and extract the ZIP file. Open the generated PMD HTML report `site/pmd.html` in a browser. The PMD XML report is also included when generated.
 
 Download the `backend-test-reports` artifact and extract the ZIP file.
 Open the `.txt` report to see the test count, failures, errors, and skipped tests.

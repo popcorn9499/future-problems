@@ -19,12 +19,14 @@ Future<void> showProfilePopup(
   required String currentUserId,
   ProfileService? service,
   MessagingService? messagingService,
+  WidgetBuilder? reportActionBuilder,
 }) {
   final popup = _ProfilePopup(
     member: member,
     currentUserId: currentUserId,
     service: service ?? ProfileService(),
     messagingService: messagingService ?? MessagingService(),
+    reportActionBuilder: reportActionBuilder,
   );
 
   if (MediaQuery.sizeOf(context).width < 600) {
@@ -57,12 +59,14 @@ class _ProfilePopup extends StatefulWidget {
     required this.currentUserId,
     required this.service,
     required this.messagingService,
+    required this.reportActionBuilder,
   });
 
   final AgreementMember member;
   final String currentUserId;
   final ProfileService service;
   final MessagingService messagingService;
+  final WidgetBuilder? reportActionBuilder;
 
   @override
   State<_ProfilePopup> createState() => _ProfilePopupState();
@@ -158,6 +162,7 @@ class _ProfilePopupState extends State<_ProfilePopup> {
         hasReviewed: summary.hasReviewed,
         initialRating: summary.currentUserRating,
         initialComment: summary.currentUserComment,
+        reportActionBuilder: widget.reportActionBuilder,
       ),
     );
     if (draft == null || !mounted) return;
@@ -304,6 +309,8 @@ class _ProfilePopupState extends State<_ProfilePopup> {
                           );
                         },
                       ),
+                      if (widget.reportActionBuilder case final builder?)
+                        builder(context),
                       if (_canMessage) ...[
                         const SizedBox(height: 24),
                         if (_chatError != null) ...[
@@ -590,6 +597,46 @@ class _ReviewLoadError extends StatelessWidget {
   );
 }
 
+class RideReportButton extends StatefulWidget {
+  const RideReportButton({super.key, required this.label, required this.builder});
+
+  final String label;
+  final WidgetBuilder builder;
+
+  @override
+  State<RideReportButton> createState() => _RideReportButtonState();
+}
+
+class _RideReportButtonState extends State<RideReportButton> {
+  bool _submitted = false;
+
+  Future<void> _open() async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: widget.builder,
+    );
+    if (mounted && submitted == true) {
+      setState(() => _submitted = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        TextButton.icon(
+          onPressed: _open,
+          icon: const Icon(Icons.flag_outlined),
+          label: Text(widget.label),
+        ),
+        if (_submitted)
+          Semantics(liveRegion: true, child: const Text('Report submitted.')),
+      ],
+    );
+  }
+}
+
 class _ReviewDraft {
   const _ReviewDraft({required this.rating, required this.comment});
 
@@ -602,11 +649,13 @@ class _ReviewDialog extends StatefulWidget {
     required this.hasReviewed,
     required this.initialRating,
     required this.initialComment,
+    required this.reportActionBuilder,
   });
 
   final bool hasReviewed;
   final int? initialRating;
   final String? initialComment;
+  final WidgetBuilder? reportActionBuilder;
 
   @override
   State<_ReviewDialog> createState() => _ReviewDialogState();
@@ -638,6 +687,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
         .toDouble();
 
     return AlertDialog(
+      scrollable: true,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       constraints: const BoxConstraints(maxWidth: 480),
       title: Text(
@@ -681,6 +731,8 @@ class _ReviewDialogState extends State<_ReviewDialog> {
               'Your name will not appear with your review.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
+            if (widget.reportActionBuilder case final builder?)
+              builder(context),
           ],
         ),
       ),

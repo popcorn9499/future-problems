@@ -38,6 +38,20 @@ jobs:
               with:
                 distribution: temurin
                 java-version: '21'
+
+            - name: Run PMD Analysis
+              working-directory: backend
+              run: ./mvnw -B clean site
+
+            - name: Upload PMD Report
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                 name: pmd-analysis-report
+                 path: |
+                   backend/target/site/
+                   backend/target/pmd.xml
+                 if-no-files-found: ignore
             
             - name: Build and test backend
               working-directory: backend

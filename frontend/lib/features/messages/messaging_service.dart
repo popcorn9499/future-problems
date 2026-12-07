@@ -7,6 +7,7 @@ import '../../core/network/auth_client.dart';
 import 'messaging_api_mock.dart';
 import 'models/chat_message.dart';
 import 'models/conversation.dart';
+import 'models/report_ride.dart';
 
 class MessagingService {
   MessagingService({http.Client? client, this._mock})
@@ -119,6 +120,40 @@ class MessagingService {
     return ChatMessage.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
+  }
+
+  Future<List<ReportRide>> getReportRides(String conversationId) async {
+    final id = Uri.encodeComponent(conversationId);
+    final response = await _client.get(
+      Uri.parse('${ApiConfig.baseUrl}/api/v1/conversations/$id/report-rides'),
+      headers: const {'Accept': 'application/json'},
+    );
+    _expectStatus(response, 200, 'Loading related rides');
+    final rides = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return rides
+        .map((ride) => ReportRide.fromJson(ride as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> submitReport({
+    required String conversationId,
+    required String category,
+    required String description,
+    required String requestId,
+    int? agreementId,
+  }) async {
+    final id = Uri.encodeComponent(conversationId);
+    final response = await _client.post(
+      Uri.parse('${ApiConfig.baseUrl}/api/v1/conversations/$id/reports'),
+      headers: const {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'category': category,
+        'requestId': requestId,
+        'description': description.trim(),
+        'agreementId': agreementId,
+      }),
+    );
+    _expectStatus(response, 201, 'Submitting report');
   }
 
   Future<void> markConversationAsRead(String conversationId) async {

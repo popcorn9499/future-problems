@@ -5,6 +5,43 @@ on:
     pull_request:
 
 jobs:
+    flutter-analyze:
+        runs-on: ubuntu-latest
+
+        steps:
+          - name: Download project code
+            uses: actions/checkout@v6
+
+          - name: Set up Flutter
+            uses: subosito/flutter-action@v2
+            with:
+                flutter-version: '3.47.7'
+                channel: stable
+
+          - name: Install dependencies
+            working-directory: frontend
+            run: flutter pub get
+
+          # Generate the report first so it's available even if analyze fails
+          - name: Generate HTML analysis report
+            if: always()
+            working-directory: frontend
+            run: |
+              dart pub global activate hyena_dart
+              dart pub global run hyena_dart analyze lib --format=html --output=analysis-report.html
+
+          - name: Analyze code
+            working-directory: frontend
+            run: flutter analyze --no-fatal-infos
+
+          - name: Upload analysis report
+            if: always()
+            uses: actions/upload-artifact@v7
+            with:
+                name: flutter-static-analysis-report
+                path: frontend/analysis-report.html
+                if-no-files-found: error
+
     flutter-check:
         runs-on: ubuntu-latest
 
@@ -17,15 +54,11 @@ jobs:
             with:
                 flutter-version: '3.47.7'
                 channel: stable
-        
+
           - name: Install dependencies
             working-directory: frontend
             run: flutter pub get
-          
-          - name: Analyze code
-            working-directory: frontend
-            run: flutter analyze  --no-fatal-infos
-        
+
           - name: Run tests
             working-directory: frontend
             run: flutter test --coverage
@@ -36,7 +69,7 @@ jobs:
               sudo apt-get update
               sudo apt-get install -y lcov
               genhtml coverage/lcov.info --output-directory coverage/html
-        
+
           - name: Upload coverage report
             uses: actions/upload-artifact@v7
             with:

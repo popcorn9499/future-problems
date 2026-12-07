@@ -8,6 +8,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.type.SqlTypes;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -66,6 +67,7 @@ public class RideOfferEntity {
     @Column(nullable = false, length = 20)
     private String status;
 
+    @BatchSize(size = 100)
     @ElementCollection
     @CollectionTable(
             name = "ride_offer_days",
@@ -91,10 +93,16 @@ public class RideOfferEntity {
         userEmail = rideOffer.getUserId();
         status = rideOffer.getStatus();
         daysOfWeek = EnumSet.noneOf(DayOfWeek.class);
-        updateDetails(rideOffer);
+        applyDetails(rideOffer);
     }
 
-    void updateDetails(RideOffer rideOffer) {
+    //delegates to a private method so the constructor never calls an overridable one.
+    //now satisfies ConstructorCallsOverridableMethod rule
+    void updateDetails(RideOffer rideOffer) { 
+        applyDetails(rideOffer); 
+    }
+
+    private void applyDetails(RideOffer rideOffer) {
         var coordinates = rideOffer.getLocation();
         location = coordinates == null ? null
                 : new GeometryFactory(new PrecisionModel(), 4326).createPoint(
@@ -109,6 +117,7 @@ public class RideOfferEntity {
         passengerNum = rideOffer.getPassengerNum();
         askingForDrivers = rideOffer.isAskingForDrivers();
     }
+
 
     public RideOffer toDomain() {
         var ride = new RideOffer(

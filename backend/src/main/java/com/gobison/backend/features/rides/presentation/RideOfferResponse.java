@@ -20,7 +20,7 @@ public record RideOfferResponse(
         UUID departureId,
         String userId,
         String city,
-        String streetAddress,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String streetAddress,
         String arrivalTime,
         List<DayOfWeek> daysOfWeek,
         String description,
@@ -28,13 +28,18 @@ public record RideOfferResponse(
         int passengerNum,
         boolean askingForDrivers,
         GeoLocation location,
-        @JsonInclude(JsonInclude.Include.NON_NULL) RidePosterResponse poster) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) RidePosterResponse poster, String joinRequestStatus) {
 
     public static RideOfferResponse from(List<RideOffer> savedLegs) {
-        return from(savedLegs, null);
+        return from(savedLegs, null, null, false);
     }
 
-    static RideOfferResponse from(List<RideOffer> savedLegs, RidePosterResponse poster) {
+    static RideOfferResponse forListing(List<RideOffer> savedLegs, RidePosterResponse poster, String joinRequestStatus) {
+        return from(savedLegs, poster, joinRequestStatus, true);
+    }
+
+    private static RideOfferResponse from(List<RideOffer> savedLegs, RidePosterResponse poster,
+                                       String joinRequestStatus, boolean listing) {
         var arrival = savedLegs.stream()
                 .filter(leg -> leg.getRideType() == RideType.ARRIVAL)
                 .findFirst().orElse(null);
@@ -54,7 +59,7 @@ public record RideOfferResponse(
                 departure == null ? null : departure.getOfferId(),
                 rideOffer.getUserId(),
                 rideOffer.getCity(),
-                rideOffer.getStreetAddress(),
+                listing ? null : rideOffer.getStreetAddress(),
                 arrival == null ? null
                         : arrival.getArrivalTime().format(DateTimeFormatter.ofPattern("HH:mm")),
                 rideOffer.getDaysOfWeek().stream().sorted().toList(),
@@ -62,7 +67,8 @@ public record RideOfferResponse(
                 rideOffer.getStatus(),
                 rideOffer.getPassengerNum(),
                 rideOffer.isAskingForDrivers(),
-                rideOffer.getLocation(),
-                poster);
+                listing ? PickupArea.centerFor(rideOffer.getLocation()) : rideOffer.getLocation(),
+                poster,
+                joinRequestStatus);
     }
 }

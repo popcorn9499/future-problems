@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'messaging_service.dart';
 import 'models/chat_message.dart';
 import 'models/conversation.dart';
+import 'models/report_ride.dart';
 
 class MessagingController extends ChangeNotifier {
   MessagingController({MessagingService? messagingService})
@@ -152,6 +153,23 @@ class MessagingController extends ChangeNotifier {
         )
         .toList();
   }
+
+  Future<List<ReportRide>> getReportRides(String conversationId) =>
+      _messagingService.getReportRides(conversationId);
+
+  Future<void> submitReport({
+    required String conversationId,
+    required String category,
+    required String description,
+    required String requestId,
+    int? agreementId,
+  }) => _messagingService.submitReport(
+    conversationId: conversationId,
+    category: category,
+    description: description,
+    requestId: requestId,
+    agreementId: agreementId,
+  );
 
   Future<bool> sendMessage({
     required String conversationId,

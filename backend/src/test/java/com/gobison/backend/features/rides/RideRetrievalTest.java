@@ -1,5 +1,6 @@
 package com.gobison.backend.features.rides;
 
+import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
 import com.gobison.backend.features.rides.application.CreateRideOfferService;
 import com.gobison.backend.features.rides.application.CreateRideRequestService;
 import com.gobison.backend.features.rides.application.GetRideRequestsService;
@@ -12,6 +13,7 @@ import com.gobison.backend.features.rides.domain.repository.RideOfferRepository;
 import com.gobison.backend.features.rides.domain.repository.RideRequestRepository;
 import com.gobison.backend.features.rides.presentation.RideOfferController;
 import com.gobison.backend.features.rides.presentation.RideRequestController;
+import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 import com.gobison.backend.features.user.domain.model.User;
 import com.gobison.backend.features.user.domain.repository.UserRepository;
 import com.gobison.backend.security.SecurityConfiguration;
@@ -23,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
@@ -30,14 +33,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.Mockito.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -67,6 +73,9 @@ class RideRetrievalTest {
 
     @MockitoBean
     CreateRideRequestService createRideRequestService;
+
+    @MockitoBean
+    JoinRequestRepository joinRequestRepository;
 
     private final String email = "ada@myumanitoba.ca";
     private final GeoLocation location = new GeoLocation(-97.138, 49.895);
@@ -240,6 +249,36 @@ class RideRetrievalTest {
     }
 
     @Test
+    void requestsAcceptRoundTripAliases() throws Exception {
+        account(true);
+
+        for (String alias : List.of("roundTrip", "round_trip", "ROUNDTRIP")) {
+            clearInvocations(rideRequestRepository);
+            mvc.perform(get("/api/v1/rides/requests").with(user(email))
+                            .param("rideType", alias))
+                    .andExpect(status().isOk());
+            verify(rideRequestRepository).findFiltered(
+                    email, null, List.of(), RideType.ROUND_TRIP, null, null, "OPEN");
+        }
+    }
+
+    @Test
+    void bothBrowseEndpointsAcceptArriving() throws Exception {
+        account(true);
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email))
+                        .param("rideType", "arriving"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email))
+                        .param("rideType", "arriving"))
+                .andExpect(status().isOk());
+
+        verify(rideRequestRepository).findFiltered(
+                email, null, List.of(), RideType.ARRIVAL, null, null, "OPEN");
+    }
+
+    @Test
     void parsesAndForwardsRequestFilters() throws Exception {
         account(true);
 
@@ -293,6 +332,8 @@ class RideRetrievalTest {
         RideOffer arrivalLeg = offer(RideType.ARRIVAL, roundTripId);
         RideOffer departureLeg = offer(RideType.DEPARTURE, roundTripId);
         List<RideOffer> offers = List.of(departureLeg, single, arrivalLeg);
+        when(departureLeg.getLocation()).thenReturn(new GeoLocation(-97.1381, 49.8951));
+        when(arrivalLeg.getLocation()).thenReturn(new GeoLocation(-97.1381, 49.8951));
         when(single.getUserId()).thenReturn("missing@myumanitoba.ca");
         var poster = new User("driver@myumanitoba.ca", "secret", "Jordan", "Lee", true);
         poster.setAvatarColor("#D1C4E9");
@@ -316,6 +357,9 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.offers[0].daysOfWeek[0]").value("MONDAY"))
                 .andExpect(jsonPath("$.offers[0].passengerNum").value(3))
                 .andExpect(jsonPath("$.offers[0].askingForDrivers").value(false))
+                .andExpect(jsonPath("$.offers[0].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.offers[0].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.offers[0].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 // Round trip collapsed into one summary
                 .andExpect(jsonPath("$.offers[1].rideType").value("roundTrip"))
                 .andExpect(jsonPath("$.offers[1].offerId").value(nullValue()))
@@ -325,6 +369,9 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.offers[1].arrivalTime").value("08:30"))
                 .andExpect(jsonPath("$.offers[1].departureTime").value("16:30"))
                 .andExpect(jsonPath("$.offers[1].city").value("Winnipeg"))
+                .andExpect(jsonPath("$.offers[1].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.offers[1].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.offers[1].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 .andExpect(jsonPath("$.offers[1].poster.firstName").value("Jordan"))
                 .andExpect(jsonPath("$.offers[1].poster.lastName").value("Lee"))
                 .andExpect(jsonPath("$.offers[1].poster.avatarColor").value("#D1C4E9"))
@@ -340,6 +387,7 @@ class RideRetrievalTest {
         RideRequest arrivalLeg = request(RideType.ARRIVAL, roundTripId);
         RideRequest departureLeg = request(RideType.DEPARTURE, roundTripId);
         List<RideRequest> requests = List.of(arrivalLeg, departureLeg, single);
+        when(single.getLocation()).thenReturn(null);
         when(single.getUserId()).thenReturn("missing@myumanitoba.ca");
         var poster = new User("rider@myumanitoba.ca", "secret", "Jordan", "Lee", true);
         poster.setAvatarColor("#D1C4E9");
@@ -359,6 +407,8 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.requests[0].poster").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.requests[0].departureTime").value("16:30"))
                 .andExpect(jsonPath("$.requests[0].daysOfWeek[0]").value("TUESDAY"))
+                .andExpect(jsonPath("$.requests[0].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.requests[0].location").value(nullValue()))
                 .andExpect(jsonPath("$.requests[1].rideType").value("roundTrip"))
                 .andExpect(jsonPath("$.requests[1].requestId").value(nullValue()))
                 .andExpect(jsonPath("$.requests[1].roundTripId").value(roundTripId.toString()))
@@ -366,10 +416,214 @@ class RideRetrievalTest {
                 .andExpect(jsonPath("$.requests[1].departureId").value(departureLeg.getRequestId().toString()))
                 .andExpect(jsonPath("$.requests[1].arrivalTime").value("08:30"))
                 .andExpect(jsonPath("$.requests[1].departureTime").value("16:30"))
+                .andExpect(jsonPath("$.requests[1].streetAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.requests[1].location.latitude").value(closeTo(49.893452, 0.000001)))
+                .andExpect(jsonPath("$.requests[1].location.longitude").value(closeTo(-97.139482, 0.000001)))
                 .andExpect(jsonPath("$.requests[1].poster.firstName").value("Jordan"))
                 .andExpect(jsonPath("$.requests[1].poster.lastName").value("Lee"))
                 .andExpect(jsonPath("$.requests[1].poster.avatarColor").value("#D1C4E9"))
                 .andExpect(jsonPath("$.requests[1].poster.email").doesNotHaveJsonPath());
         verify(userRepository).findAllByEmail(ownerEmails);
     }
+
+    @Test
+    void offerWithNoJoinRequestReturnsNullStatus() throws Exception {
+        account(true);
+
+        RideOffer offer = offer(RideType.ARRIVAL, null);
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(offer));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value(nullValue()));
+        }
+
+    @Test
+    void requestWithNoJoinRequestReturnsNullStatus() throws Exception {
+        account(true);
+
+        RideRequest request = request(RideType.DEPARTURE, null);
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(request));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value(nullValue()));
+        }
+
+    @Test
+    void offerWithPendingJoinRequestReturnsPendingStatus() throws Exception {
+        account(true);
+
+        RideOffer offer = offer(RideType.ARRIVAL, null);
+        UUID offerId = offer.getOfferId();
+
+        JoinRequest joinRequest = new JoinRequest(
+                3L, offerId, null, email,
+                "PASSENGER", "PENDING", Instant.now());
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(offer));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void requestWithPendingJoinRequestReturnsPendingStatus() throws Exception {
+        account(true);
+
+        RideRequest request = request(RideType.DEPARTURE, null);
+        UUID requestId = request.getRequestId();
+
+        JoinRequest joinRequest = new JoinRequest(
+                4L, null, requestId, email,
+                "DRIVER", "PENDING", Instant.now());
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(request));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    private void assertRoundTripOfferStatusIsPending(boolean onDepartureLeg)
+                throws Exception {
+        account(true);
+
+        UUID roundTripId = UUID.randomUUID();
+        RideOffer arrival = offer(RideType.ARRIVAL, roundTripId);
+        RideOffer departure = offer(RideType.DEPARTURE, roundTripId);
+
+        // Resolve mock IDs BEFORE starting repository stubbing.
+        UUID arrivalId = arrival.getOfferId();
+        UUID departureId = departure.getOfferId();
+
+        UUID joinedLegId = onDepartureLeg ? departureId : arrivalId;
+
+        JoinRequest joinRequest = new JoinRequest(
+                5L, joinedLegId, null, email,
+                "PASSENGER", "PENDING", Instant.now());
+
+        when(rideOfferRepository.findFilteredOffers(
+                any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(arrival, departure));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndOfferId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/offers").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.offers", hasSize(1)))
+                .andExpect(jsonPath("$.offers[0].roundTripId")
+                        .value(roundTripId.toString()))
+                .andExpect(jsonPath("$.offers[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void roundTripOfferShowsPendingWhenJoinRequestReferencesArrivalLeg()
+                throws Exception {
+        assertRoundTripOfferStatusIsPending(false);
+        }
+
+    @Test
+    void roundTripOfferShowsPendingWhenJoinRequestReferencesDepartureLeg()
+                throws Exception {
+        assertRoundTripOfferStatusIsPending(true);
+        }
+
+    private void assertRoundTripRequestStatusIsPending(boolean onDepartureLeg)
+                throws Exception {
+        account(true);
+
+        UUID roundTripId = UUID.randomUUID();
+        RideRequest arrival = request(RideType.ARRIVAL, roundTripId);
+        RideRequest departure = request(RideType.DEPARTURE, roundTripId);
+
+        // Resolve mock IDs BEFORE starting repository stubbing.
+        UUID arrivalId = arrival.getRequestId();
+        UUID departureId = departure.getRequestId();
+
+        UUID joinedLegId = onDepartureLeg ? departureId : arrivalId;
+
+        JoinRequest joinRequest = new JoinRequest(
+                6L, null, joinedLegId, email,
+                "DRIVER", "PENDING", Instant.now());
+
+        when(rideRequestRepository.findFiltered(
+                any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(arrival, departure));
+
+        when(userRepository.findAllByEmail(any())).thenReturn(Map.of());
+
+        when(joinRequestRepository.findByUserEmailAndRequestId(
+                eq(email), anyCollection()))
+                .thenReturn(List.of(joinRequest));
+
+        mvc.perform(get("/api/v1/rides/requests").with(user(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requests", hasSize(1)))
+                .andExpect(jsonPath("$.requests[0].roundTripId")
+                        .value(roundTripId.toString()))
+                .andExpect(jsonPath("$.requests[0].joinRequestStatus")
+                        .value("PENDING"));
+        }
+
+    @Test
+    void roundTripRequestShowsPendingWhenJoinRequestReferencesArrivalLeg()
+                throws Exception {
+        assertRoundTripRequestStatusIsPending(false);
+        }
+
+    @Test
+    void roundTripRequestShowsPendingWhenJoinRequestReferencesDepartureLeg()
+                throws Exception {
+        assertRoundTripRequestStatusIsPending(true);
+        }
+    
 }

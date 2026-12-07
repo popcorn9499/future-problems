@@ -116,11 +116,32 @@ public class RideAgreementSummaryRepositoryImpl
                 continue;
             }
 
-            List<AgreementMember> drivers =
-                    findMembers(agreement.agreementId(), "DRIVER");
+            List<AgreementMember> drivers = new ArrayList<>(
+        findMembers(agreement.agreementId(), "DRIVER")
+);
 
-            List<AgreementMember> passengers =
-                    findMembers(agreement.agreementId(), "PASSENGER");
+        List<AgreementMember> passengers = new ArrayList<>(
+                findMembers(agreement.agreementId(), "PASSENGER")
+        );
+
+        AgreementMember owner = findOwner(listing.userEmail())
+                .stream()
+                .findFirst()
+                .orElse(null);
+
+        if (owner != null) {
+            if (agreement.isOffer()) {
+                if (drivers.stream().noneMatch(
+                        member -> member.email().equalsIgnoreCase(owner.email()))) {
+                    drivers.add(owner);
+                }
+            } else {
+                if (passengers.stream().noneMatch(
+                        member -> member.email().equalsIgnoreCase(owner.email()))) {
+                    passengers.add(owner);
+                }
+            }
+        }
 
             // Add the listing referenced by the agreement.
             results.add(buildLeg(

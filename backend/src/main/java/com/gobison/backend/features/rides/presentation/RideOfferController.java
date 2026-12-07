@@ -1,7 +1,9 @@
 package com.gobison.backend.features.rides.presentation;
 
 
+import com.gobison.backend.features.joinrides.domain.repository.JoinRequestRepository;
 import com.gobison.backend.features.rides.application.CreateRideOfferService;
+import com.gobison.backend.features.joinrides.domain.model.JoinRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +26,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/rides/offers")
@@ -32,14 +36,16 @@ public class RideOfferController {
     private final CreateRideOfferService createService;
     private final RetrieveRideOffersService getService;
     private final UserRepository users;
-
+    private final JoinRequestRepository joinRequests;
     public RideOfferController(
             CreateRideOfferService createService,
             RetrieveRideOffersService getService,
-            UserRepository users) {
+            UserRepository users, 
+            JoinRequestRepository joinRequests) {
         this.createService = createService;
         this.getService = getService;
         this.users = users;
+        this.joinRequests = joinRequests;
     }
 
     @PostMapping
@@ -50,7 +56,7 @@ public class RideOfferController {
         return RideOfferResponse.from(createService.create(authentication.getName(), request));
     }
 
-    @GetMapping
+        @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public RideOfferListResponse retrieveOffers(
             Authentication authentication,
@@ -69,7 +75,6 @@ public class RideOfferController {
                 arrivalTime
         );
 
-        // Group round-trip legs by roundTripId and keep single legs separate
         Map<UUID, List<RideOffer>> roundTripGroups = new HashMap<>();
         List<RideOffer> singleLegs = new ArrayList<>();
 
@@ -83,20 +88,40 @@ public class RideOfferController {
 
         Map<String, User> owners = rawOffers.isEmpty() ? Map.of()
                 : users.findAllByEmail(rawOffers.stream().map(RideOffer::getUserId).distinct().toList());
+
+        // The caller's own join requests for these postings, keyed by offer id
+        Map<UUID, String> joinStatuses = joinRequests
+                .findByUserEmailAndOfferId(
+                        authentication.getName(),
+                        rawOffers.stream().map(RideOffer::getOfferId).toList())
+                .stream()
+                .collect(Collectors.toMap(JoinRequest::getOfferId, JoinRequest::getStatus, (a, b) -> a));
+
         List<RideOfferResponse> responseLegs = new ArrayList<>();
 
-        // Map single legs
         for (RideOffer single : singleLegs) {
-            responseLegs.add(RideOfferResponse.from(
-                    List.of(single), RidePosterResponse.from(owners.get(single.getUserId()))));
+            responseLegs.add(RideOfferResponse.forListing(
+                    List.of(single),
+                    RidePosterResponse.from(owners.get(single.getUserId())),
+                    joinStatusFor(List.of(single), joinStatuses)));
         }
 
-        // Map round trips using your existing multi-leg mapper
         for (List<RideOffer> group : roundTripGroups.values()) {
-            responseLegs.add(RideOfferResponse.from(
-                    group, RidePosterResponse.from(owners.get(group.getFirst().getUserId()))));
+            responseLegs.add(RideOfferResponse.forListing(
+                    group,
+                    RidePosterResponse.from(owners.get(group.getFirst().getUserId())),
+                    joinStatusFor(group, joinStatuses)));
         }
 
         return RideOfferListResponse.of(responseLegs);
+    }
+
+    // For a round trip, a request on either leg counts for the whole trip
+    private static String joinStatusFor(List<RideOffer> legs, Map<UUID, String> statuses) {
+        return legs.stream()
+                .map(leg -> statuses.get(leg.getOfferId()))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 }

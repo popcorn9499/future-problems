@@ -188,7 +188,9 @@ public class RideRequestRepositoryImpl implements RideRequestRepository {
             predicates.add(cb.equal(cb.lower(root.get("city")), city.trim().toLowerCase()));
         }
 
-        if (rideType != null) {
+        if (rideType == RideType.ROUND_TRIP) {
+            predicates.add(cb.isNotNull(root.get("roundTripId")));
+        } else if (rideType != null) {
             predicates.add(cb.equal(root.get("rideType"), rideType));
         }
 

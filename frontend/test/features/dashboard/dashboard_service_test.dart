@@ -268,5 +268,47 @@ void main() {
         );
       });
     });
+
+    group('leaveArrangement', () {
+      test('deletes the agreement membership endpoint and accepts 204', () async {
+        late http.Request capturedRequest;
+        final service = DashboardService(
+          client: MockClient((request) async {
+            capturedRequest = request;
+            return http.Response('', 204);
+          }),
+        );
+
+        await service.leaveArrangement('42');
+
+        expect(capturedRequest.method, 'DELETE');
+        expect(
+          capturedRequest.url,
+          Uri.parse(
+            '${ApiConfig.baseUrl}/api/v1/dashboard/agreements/42/membership',
+          ),
+        );
+        expect(capturedRequest.body, isEmpty);
+      });
+
+      test('does not treat a failed leave response as success', () async {
+        final service = DashboardService(
+          client: MockClient(
+            (_) async => http.Response('Not a member', 404),
+          ),
+        );
+
+        await expectLater(
+          service.leaveArrangement('42'),
+          throwsA(
+            isA<http.ClientException>().having(
+              (error) => error.message,
+              'message',
+              contains('(404)'),
+            ),
+          ),
+        );
+      });
+    });
   });
 }

@@ -373,7 +373,7 @@ class _RideRequestPageState extends State<RideRequestPage> {
                                             ),
                                           )
                                         : const Text(
-                                            'Submit Ride Offer',
+                                            'Submit Ride Request',
                                             style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.bold,

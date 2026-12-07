@@ -249,15 +249,51 @@
             wait: true
             wait_timeout: 180
 
-        - name: Verify the frontend responds locally
+        - name: Fetch the frontend app shell locally
           ansible.builtin.uri:
             url: "http://127.0.0.1:{{ nginx_host_port }}/"
             status_code: 200
-            return_content: false
+            return_content: true
           register: frontend_response
           retries: 12
           delay: 5
           until: frontend_response.status == 200
+
+        - name: Verify the frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in frontend_response.content"
+              - "'flutter_bootstrap.js' in frontend_response.content"
+            fail_msg: "The frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/flutter_bootstrap.js"
+            method: HEAD
+            status_code: 200
+            return_content: false
+          register: frontend_bootstrap
+          retries: 12
+          delay: 5
+          until: frontend_bootstrap.status == 200
+
+        - name: Verify the frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ nginx_host_port }}/main.dart.js"
+            method: HEAD
+            status_code: 200
+            return_content: false
+          register: frontend_bundle
+          retries: 12
+          delay: 5
+          until: frontend_bundle.status == 200
+
+        - name: Verify the Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in frontend_bootstrap.content_type"
+              - "'javascript' in frontend_bundle.content_type"
+            fail_msg: "A Flutter JavaScript asset resolved to a non-JavaScript response."
 
         - name: Verify the backend auth route responds through the frontend proxy
           ansible.builtin.uri:
@@ -336,12 +372,12 @@
             fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
           when: apache_manage_vhost | bool
 
-        - name: Verify the Apache HTTPS vhost serves the frontend with a valid certificate
+        - name: Fetch the Apache HTTPS frontend app shell with a valid certificate
           ansible.builtin.uri:
             url: "https://{{ domain_name }}/"
             validate_certs: true
             status_code: 200
-            return_content: false
+            return_content: true
           register: apache_https_frontend
           retries: 12
           delay: 5
@@ -349,6 +385,50 @@
           when: apache_manage_vhost | bool
           delegate_to: localhost
           become: false
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in apache_https_frontend.content"
+              - "'flutter_bootstrap.js' in apache_https_frontend.content"
+            fail_msg: "The HTTPS frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/flutter_bootstrap.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: apache_https_bootstrap
+          retries: 12
+          delay: 5
+          until: apache_https_bootstrap.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/main.dart.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: apache_https_bundle
+          retries: 12
+          delay: 5
+          until: apache_https_bundle.status == 200
+          when: apache_manage_vhost | bool
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the HTTPS Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in apache_https_bootstrap.content_type"
+              - "'javascript' in apache_https_bundle.content_type"
+            fail_msg: "An HTTPS Flutter JavaScript asset resolved to a non-JavaScript response."
 
         - name: Verify the backend auth route through Apache HTTPS
           ansible.builtin.uri:
@@ -566,18 +646,60 @@
               - test_apache_http_redirect.location == 'https://' ~ domain_name ~ '/'
             fail_msg: "Apache HTTP redirect does not point to the configured HTTPS domain."
 
-        - name: Verify the Apache HTTPS vhost serves the frontend with a valid certificate
+        - name: Fetch the Apache HTTPS frontend app shell with a valid certificate
           ansible.builtin.uri:
             url: "https://{{ domain_name }}/"
             validate_certs: true
             status_code: 200
-            return_content: false
+            return_content: true
           register: test_apache_https_frontend
           retries: 12
           delay: 5
           until: test_apache_https_frontend.status == 200
           delegate_to: localhost
           become: false
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter app shell
+          ansible.builtin.assert:
+            that:
+              - "'<title>gobison</title>' in test_apache_https_frontend.content"
+              - "'flutter_bootstrap.js' in test_apache_https_frontend.content"
+            fail_msg: "The HTTPS frontend returned HTTP 200 but did not serve the GoBison Flutter app shell."
+
+        - name: Verify the Apache HTTPS frontend serves the Flutter bootstrap script
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/flutter_bootstrap.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: test_apache_https_bootstrap
+          retries: 12
+          delay: 5
+          until: test_apache_https_bootstrap.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the Apache HTTPS frontend serves the compiled Flutter application
+          ansible.builtin.uri:
+            url: "https://{{ domain_name }}/main.dart.js"
+            method: HEAD
+            validate_certs: true
+            status_code: 200
+            return_content: false
+          register: test_apache_https_bundle
+          retries: 12
+          delay: 5
+          until: test_apache_https_bundle.status == 200
+          delegate_to: localhost
+          become: false
+
+        - name: Verify the HTTPS Flutter assets are served as JavaScript
+          ansible.builtin.assert:
+            that:
+              - "'javascript' in test_apache_https_bootstrap.content_type"
+              - "'javascript' in test_apache_https_bundle.content_type"
+            fail_msg: "An HTTPS Flutter JavaScript asset resolved to a non-JavaScript response."
 
         - name: Verify the backend auth route through Apache HTTPS
           ansible.builtin.uri:

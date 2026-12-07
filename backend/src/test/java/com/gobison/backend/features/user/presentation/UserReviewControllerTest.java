@@ -37,6 +37,10 @@ class UserReviewControllerTest {
     @Test
     void requiresAuthentication() throws Exception {
         mvc.perform(get(ENDPOINT)).andExpect(status().isUnauthorized());
+        mvc.perform(post(ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":5,\"comment\":\"A review\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -109,6 +113,17 @@ class UserReviewControllerTest {
                         .with(user("viewer@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":6,\"comment\":\"Too good\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsCommentsLongerThanOneThousandCharacters() throws Exception {
+        String content = "{\"rating\":5,\"comment\":\"" + "x".repeat(1001) + "\"}";
+
+        mvc.perform(post(ENDPOINT)
+                        .with(user("viewer@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(content))
                 .andExpect(status().isBadRequest());
     }
 }
