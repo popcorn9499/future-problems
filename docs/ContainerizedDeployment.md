@@ -28,7 +28,7 @@ Apache owns ports 80/443, certificates, the HTTP-to-HTTPS redirect, and one reve
 - `deploy/compose.db.yaml` starts only a local PostGIS database for developers running the backend and frontend on the host.
 - `deploy/ansible/site.yml` validates inputs, deploys the selected images, manages Apache, and attempts rollback if cutover fails.
 - `deploy/ansible/group_vars/` contains non-secret shared and environment-specific settings. `deploy/ansible/examples/` has Vault variable templates.
-- `.github/workflows/container-deploy.yml` gates image builds on the CI workflows and publishes commit-tagged images to GHCR and Docker Hub.
+- `.github/workflows/container-deploy.yml` runs on pushes to `dev` and `master`, waits for all required CI workflows on the same commit, then publishes commit-tagged images to GHCR and Docker Hub. This keeps branch-specific deployment badges accurate.
 
 Published images:
 
