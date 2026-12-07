@@ -174,6 +174,8 @@ We also received lots of useful feedback during cross-team testing, and we tried
 
 The technical practice that had the largest positive impact on our project quality was our pull request review process. We required at least two team members to review every pull request before it could be merged, which helped catch potential bugs, identify design issues, and ensure that changes were understandable to other developers. Having a second reviewer helped the team catch issues the author and first reviewer may have missed. We also established a standardized pull request template requiring contributors to explain the purpose of their changes, list what was modified, provide testing instructions, assess risks, and outline a rollback plan. The checklist also encouraged practices such as updating tests and documentation, checking CI/CD results, and addressing reviewer feedback. This process improved code quality by making changes more transparent and and ensuring that multiple team members understood and evaluated changes before they became part of the shared codebase.
 
+**What design or architecture decision would you make differently if starting again?**
+
 If we started the project again, we would manage database by Flyway at the beginning. We are using this now, but at the start of the project we were manually updating the database schema when changes were needed, which then caused extra changes to our code and tests. Flyway could have automatically applied migration scripts to reduce errors and keep our environments consistent, which would have made things a lot easier for us.
 
 ## Known limitations & remaining work
