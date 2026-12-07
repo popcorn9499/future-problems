@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gobison/features/auth/presentation/verification_page.dart';
 import 'package:gobison/features/dashboard/presentation/dashboard_page.dart';
-import 'package:gobison/features/map/map_page.dart';
+import 'package:gobison/features/map/presentation/map_page.dart';
 
 import '../../../core/models/user_profile.dart';
 import 'login_page.dart';
