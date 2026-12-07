@@ -68,4 +68,15 @@ Run backend tests from `backend/`:
 ./mvnw clean test
 ```
 
-The suite covers authentication, profiles, ride creation/retrieval/updates/cancellation, join requests, dashboard agreements, live chat, reporting, persistence mappings, geocoding, and security.
+The suite covers:
+
+- Authentication
+- Profiles
+- Ride creation, retrieval, updates, and cancellation
+- Join requests
+- Dashboard agreements
+- Live chat
+- Reporting
+- Persistence mappings
+- Geocoding
+- Security
